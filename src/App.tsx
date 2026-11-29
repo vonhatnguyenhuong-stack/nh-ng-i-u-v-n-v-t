@@ -1,0 +1,2731 @@
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Shuffle,
+  ListMusic,
+  Lock,
+  ShieldCheck,
+  ArrowLeft,
+  Megaphone,
+  Edit3,
+  Check,
+  X,
+  Music,
+  ExternalLink,
+  FileText,
+  HelpCircle,
+  Heart,
+  Candy,
+  Sparkles,
+  Type,
+  RefreshCw,
+} from 'lucide-react';
+import { CoverScreen } from './components/CoverScreen';
+import { CharacterList } from './components/CharacterList';
+import { CharacterDetailModal } from './components/CharacterDetailModal';
+import { StoryReaderModal } from './components/StoryReaderModal';
+import { ArtGalleryView } from './components/ArtGalleryView';
+import { PlaylistModal } from './components/PlaylistModal';
+import { RandomRoleplayModal } from './components/RandomRoleplayModal';
+import { IdeaModal } from './components/IdeaModal';
+import { AdminModal, AdminDashboardTab } from './components/AdminModal';
+import { AddCharacterModal } from './components/AddCharacterModal';
+import { AddMusicModal } from './components/AddMusicModal';
+import { ParticleBurst } from './components/ParticleBurst';
+import { StarsBackground } from './components/StarsBackground';
+import { KawaiiFolderIcon, FolderPatternType } from './components/KawaiiFolderIcon';
+import { SthAboutCharPanel } from './components/SthAboutCharPanel';
+import { PartnersPanel } from './components/PartnersPanel';
+import { EditableTitle } from './components/EditableTitle';
+import {
+  InlinePlaylistPanel,
+  InlineRoleplayPanel,
+  InlineGalleryPanel,
+  InlineHoaNoPanel,
+  InlineIdeaPanel,
+  InlineReviewArtPanel,
+} from './components/CarrdInlineViews';
+import {
+  Character,
+  CustomPlaylist,
+  PlaylistItem,
+  Artwork,
+  IdeaSubmission,
+  RoleplayScenario,
+  ConnectLinks,
+  CharacterNote,
+  PartnerProfile,
+  SiteTitles,
+  AquariumSyncPayload,
+} from './types';
+import {
+  ADMIN_DEFAULT_PASSWORD,
+  toggleFavoriteId,
+  incrementCharacterLikes,
+  findNextAvailablePreviewIndex,
+  hasValidPreview,
+  getDirectAudioUrl,
+  formatTime,
+  getNextBannerIndex,
+  DEFAULT_PARTNERS,
+  normalizePartnersList,
+} from './utils/logic';
+import {
+  DEFAULT_WEB_MUSIC,
+  DEFAULT_PLAYLIST_VERSION,
+  DEFAULT_PLAYLIST_VERSION_KEY,
+  DEFAULT_PLAYLIST_ADMIN_EDITED_KEY,
+  createDefaultWebMusic,
+  resolveInitialWebMusic,
+} from './utils/defaultPlaylist';
+import {
+  DEFAULT_SITE_TITLES,
+  loadSiteTitles,
+  saveSiteTitles,
+  formatCountText,
+} from './utils/titles';
+import {
+  CloudSyncStatus,
+  getConfiguredSyncEndpoint,
+  saveConfiguredSyncEndpoint,
+  getLastLocalSyncTimestamp,
+  setLastLocalSyncTimestamp,
+  sanitizeSyncPayload,
+  shouldAcceptRemoteSnapshot,
+  pullCloudSnapshot,
+  pushCloudSnapshot,
+  pushGuestEventToCloud,
+  isBrowserOnline,
+  getSyncStatusLabel,
+} from './utils/cloudSync';
+import {
+  isFirebaseAdminUser,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuthChanges,
+} from './firebase';
+import type { User } from 'firebase/auth';
+import {
+  checkFirestoreAdminAccess,
+  commentCharacterInFirestore,
+  ensureFirebaseUserProfile,
+  likeCharacterInFirestore,
+  pullAquariumFromFirestore,
+  pushAquariumToFirestore,
+  submitArtworkToFirestore,
+  submitIdeaToFirestore,
+  subscribeAquariumRealtime,
+} from './utils/firebaseSync';
+import { saveArtworkToDB, getAllArtworksFromDB, deleteArtworkFromDB } from './utils/db';
+
+type FolderId =
+  | 'characters'
+  | 'roleplay'
+  | 'hoano'
+  | 'khoanh'
+  | 'idea'
+  | 'notes'
+  | 'partners'
+  | 'duyettranh'
+  | 'playlist';
+
+interface FolderMeta {
+  id: FolderId;
+  title: string;
+  subtitle: string;
+  pattern: FolderPatternType;
+  tabColor: string;
+  sticker: string;
+}
+
+const PRESET_DEFAULT_TAGS = ['fantasy', 'hiện đại', 'GL', 'Âu cổ'];
+const EMPTY_CONNECT_LINKS: ConnectLinks = { facebook: '', discord: '', forms: '', ngl: '' };
+
+const CHIIKAWA_BANNERS = [
+  {
+    id: 'rakko',
+    character: 'Rakko',
+    quote: 'Fight for what I Believe',
+    src: '/assets/aistudio/IMG_0071_98389b13.jpeg',
+    alt: 'Rakko — Fight for what I Believe',
+  },
+  {
+    id: 'momonga',
+    character: 'Momonga',
+    quote: 'Work Harder than the people I HATE',
+    src: '/assets/aistudio/IMG_0070_0d250436.jpeg',
+    alt: 'Momonga — Work Harder than the people I HATE',
+  },
+  {
+    id: 'usagi',
+    character: 'Usagi',
+    quote: 'I am Evolving for the Better',
+    src: '/assets/aistudio/IMG_0069_5156c174.jpeg',
+    alt: 'Usagi — I am Evolving for the Better',
+  },
+  {
+    id: 'kani',
+    character: 'Furuhonya / Kani',
+    quote: 'I will Rise to the Top',
+    src: '/assets/aistudio/IMG_0068_32d9a405.jpeg',
+    alt: 'Furuhonya / Kani — I will Rise to the Top',
+  },
+  {
+    id: 'hachiware',
+    character: 'Hachiware',
+    quote: 'Be Proud of my Progress',
+    src: '/assets/aistudio/IMG_0067_0e1ca66d.jpeg',
+    alt: 'Hachiware — Be Proud of my Progress',
+  },
+  {
+    id: 'chiikawa',
+    character: 'Chiikawa',
+    quote: 'Make the Most of what I can Do',
+    src: '/assets/aistudio/IMG_0066_30364dfa.jpeg',
+    alt: 'Chiikawa — Make the Most of what I can Do',
+  },
+] as const;
+
+export default function App() {
+  // Navigation & Cover Page state (supports ?autostart=1 for direct desktop entry)
+  const [inCoverView, setInCoverView] = useState<boolean>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('autostart') !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  // Rotating 6-image Chiikawa banner index (rotates when opening any folder or re-entering from cover screen)
+  const [bannerIndex, setBannerIndex] = useState<number>(0);
+  const exitedToCoverRef = useRef<boolean>(false);
+
+  // Single Light Mode enforcement (Dark Mode completely removed)
+  useEffect(() => {
+    document.documentElement.classList.remove('dark');
+    localStorage.removeItem('fb_theme');
+  }, []);
+
+  // Folder Grid & Open/Close Zoom Animation state
+  const [activeFolder, setActiveFolder] = useState<FolderId | null>(null);
+  const [openingFolder, setOpeningFolder] = useState<FolderId | null>(null);
+  const [isClosingFolder, setIsClosingFolder] = useState<boolean>(false);
+  const [folderGridVersion, setFolderGridVersion] = useState<number>(0);
+  const folderTimerRef = useRef<number | null>(null);
+  const folderSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (folderTimerRef.current) window.clearTimeout(folderTimerRef.current);
+    };
+  }, []);
+
+  const handleOpenFolder = (folderId: FolderId) => {
+    if (folderTimerRef.current) {
+      window.clearTimeout(folderTimerRef.current);
+      folderTimerRef.current = null;
+    }
+
+    // Rotate Chiikawa motivational banner each time user clicks into a folder
+    setBannerIndex((prev) => getNextBannerIndex(prev, CHIIKAWA_BANNERS.length));
+
+    // Direct switch when already inside an open folder
+    if (activeFolder !== null) {
+      setOpeningFolder(null);
+      setIsClosingFolder(false);
+      setActiveFolder(folderId);
+      return;
+    }
+
+    // Play cute folder hop/pop animation first, then zoom into opened view
+    setIsClosingFolder(false);
+    setOpeningFolder(folderId);
+    folderTimerRef.current = window.setTimeout(() => {
+      folderTimerRef.current = null;
+      setOpeningFolder(null);
+      setIsClosingFolder(false);
+      setActiveFolder(folderId);
+    }, 180);
+  };
+
+  const handleCloseFolder = () => {
+    if (folderTimerRef.current) {
+      window.clearTimeout(folderTimerRef.current);
+      folderTimerRef.current = null;
+    }
+    setOpeningFolder(null);
+    if (activeFolder === null) {
+      setIsClosingFolder(false);
+      return;
+    }
+    setIsClosingFolder(true);
+    folderTimerRef.current = window.setTimeout(() => {
+      folderTimerRef.current = null;
+      setActiveFolder(null);
+      setOpeningFolder(null);
+      setIsClosingFolder(false);
+      setFolderGridVersion((v) => v + 1);
+      window.requestAnimationFrame(() => {
+        folderSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }, 150);
+  };
+
+  // Visitor Counter
+  const [visitorCount] = useState<number>(() => {
+    const saved = localStorage.getItem('fb_visitor_count');
+    const count = saved ? parseInt(saved, 10) : 0;
+    const newCount = count + 1;
+    localStorage.setItem('fb_visitor_count', newCount.toString());
+    return newCount;
+  });
+
+  // Admin session & Editable Titles state
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(false);
+  const [isEditMode, setIsEditMode] = useState<boolean>(false);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminDashboardTab>('music');
+  const [connectNotice, setConnectNotice] = useState<string | null>(null);
+
+  const [siteTitles, setSiteTitles] = useState<SiteTitles>(() => loadSiteTitles());
+
+  useEffect(() => {
+    saveSiteTitles(siteTitles);
+  }, [siteTitles]);
+
+  const handleUpdateTitle = useCallback(
+    <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => {
+      setSiteTitles((prev) => {
+        const next = { ...prev, [key]: value };
+        latestPayloadRef.current = { ...latestPayloadRef.current, siteTitles: next };
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleUpdateSiteTitles = useCallback((nextTitles: SiteTitles) => {
+    setSiteTitles(nextTitles);
+    latestPayloadRef.current = { ...latestPayloadRef.current, siteTitles: nextTitles };
+  }, []);
+
+  const handleResetSiteTitles = useCallback(() => {
+    const reset = { ...DEFAULT_SITE_TITLES };
+    setSiteTitles(reset);
+    latestPayloadRef.current = { ...latestPayloadRef.current, siteTitles: reset };
+  }, []);
+
+  // Persistent site announcement & inline edit state
+  const [announcement, setAnnouncement] = useState<string>(() => {
+    return (
+      localStorage.getItem('fb_site_announcement') ||
+      'Chào mừng bạn đến với cửa tiệm cá cảnh của em Seally 🐚 Khám phá các tệp pastel bên dưới nhé!'
+    );
+  });
+  const [isEditingNotice, setIsEditingNotice] = useState(false);
+  const [noticeDraft, setNoticeDraft] = useState(announcement);
+
+  // Core Data: Characters, Default Tags, Roleplay Scenarios, Character Notes (Tệp 6), Connect Links
+  const [characters, setCharacters] = useState<Character[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_characters');
+      if (saved === null) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [defaultTags, setDefaultTags] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_default_tags');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+      return PRESET_DEFAULT_TAGS;
+    } catch {
+      return PRESET_DEFAULT_TAGS;
+    }
+  });
+
+  const [roleplayScenarios, setRoleplayScenarios] = useState<RoleplayScenario[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_roleplay_scenarios');
+      if (saved === null) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [characterNotes, setCharacterNotes] = useState<CharacterNote[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_character_notes');
+      if (saved === null) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [partners, setPartners] = useState<PartnerProfile[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_partners');
+      if (saved === null) return DEFAULT_PARTNERS;
+      return normalizePartnersList(JSON.parse(saved));
+    } catch {
+      return DEFAULT_PARTNERS;
+    }
+  });
+
+  const [connectLinks, setConnectLinks] = useState<ConnectLinks>(() => {
+    try {
+      const saved = localStorage.getItem('fb_connect_links');
+      if (saved) {
+        return { ...EMPTY_CONNECT_LINKS, ...JSON.parse(saved) };
+      }
+      return EMPTY_CONNECT_LINKS;
+    } catch {
+      return EMPTY_CONNECT_LINKS;
+    }
+  });
+
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_favorites');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [artworks, setArtworks] = useState<Artwork[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_artworks');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [playlists] = useState<CustomPlaylist[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_playlists');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Full-page Kho Ảnh state
+  const [isKhoAnhOpen, setIsKhoAnhOpen] = useState(false);
+  const [khoAnhInitialUpload, setKhoAnhInitialUpload] = useState<boolean>(false);
+
+  const approvedArtworkCount = useMemo(
+    () => artworks.filter((a) => a.status === 'approved').length,
+    [artworks]
+  );
+
+  const pendingArtworks = useMemo(
+    () => artworks.filter((a) => a.status === 'pending'),
+    [artworks]
+  );
+
+  const uniqueArtistCount = useMemo(() => {
+    const set = new Set<string>();
+    artworks.forEach((a) => {
+      if (a.status === 'approved' && a.artistName?.trim()) {
+        set.add(a.artistName.trim());
+      }
+    });
+    return set.size;
+  }, [artworks]);
+
+  const handleOpenFullKhoAnh = (openUpload: boolean = false) => {
+    setKhoAnhInitialUpload(openUpload);
+    setIsKhoAnhOpen(true);
+  };
+
+  // Load artworks from IndexedDB on startup
+  useEffect(() => {
+    getAllArtworksFromDB().then((dbArtworks) => {
+      if (dbArtworks && dbArtworks.length > 0) {
+        setArtworks((prev) => {
+          const map = new Map<string, Artwork>();
+          prev.forEach((a) => map.set(a.id, a));
+          dbArtworks.forEach((a) => map.set(a.id, a));
+          return Array.from(map.values());
+        });
+      }
+    });
+  }, []);
+
+  // Web music library (88 hardcoded default songs + auto-restore when empty/legacy)
+  const [webMusic, setWebMusic] = useState<PlaylistItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_web_music');
+      const savedVersion = localStorage.getItem(DEFAULT_PLAYLIST_VERSION_KEY);
+      const adminEdited = localStorage.getItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY);
+      const resolution = resolveInitialWebMusic(saved, savedVersion, adminEdited);
+      if (resolution.shouldPersistSongs) {
+        localStorage.setItem('fb_web_music', JSON.stringify(resolution.songs));
+      }
+      if (resolution.shouldMarkVersion) {
+        localStorage.setItem(DEFAULT_PLAYLIST_VERSION_KEY, DEFAULT_PLAYLIST_VERSION);
+      }
+      if (resolution.shouldClearAdminEdited) {
+        localStorage.removeItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY);
+      }
+      return resolution.songs;
+    } catch {
+      return createDefaultWebMusic();
+    }
+  });
+
+  const [submittedIdeas, setSubmittedIdeas] = useState<IdeaSubmission[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_submitted_ideas');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Web BGM preview-based playback state (HTML5 Audio Player)
+  const [currentSongIndex, setCurrentSongIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(30);
+  const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
+  const [playerNotice, setPlayerNotice] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const triedPreviewLookupRef = useRef<Set<string>>(new Set());
+
+  // Active Modals
+  const [selectedChar, setSelectedChar] = useState<Character | null>(null);
+  const [isCharDetailOpen, setIsCharDetailOpen] = useState(false);
+  const [isStoryReaderOpen, setIsStoryReaderOpen] = useState(false);
+  const [storyReadingChar, setStoryReadingChar] = useState<Character | null>(null);
+
+  const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false);
+  const [isRandomRoleplayOpen, setIsRandomRoleplayOpen] = useState(false);
+  const [isIdeaModalOpen, setIsIdeaModalOpen] = useState(false);
+  const [isAddCharModalOpen, setIsAddCharModalOpen] = useState(false);
+  const [isAddMusicModalOpen, setIsAddMusicModalOpen] = useState(false);
+
+  // Persistence effects
+  useEffect(() => {
+    localStorage.setItem('fb_site_announcement', announcement);
+  }, [announcement]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [inCoverView, isKhoAnhOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('fb_characters', JSON.stringify(characters));
+    } catch (e) {
+      console.warn('Storage quota exceeded for characters', e);
+    }
+  }, [characters]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_default_tags', JSON.stringify(defaultTags));
+  }, [defaultTags]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_roleplay_scenarios', JSON.stringify(roleplayScenarios));
+  }, [roleplayScenarios]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_character_notes', JSON.stringify(characterNotes));
+  }, [characterNotes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('fb_partners', JSON.stringify(partners));
+    } catch (e) {
+      console.warn('Storage quota exceeded for partners', e);
+    }
+  }, [partners]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_connect_links', JSON.stringify(connectLinks));
+  }, [connectLinks]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_favorites', JSON.stringify(favoriteIds));
+  }, [favoriteIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('fb_artworks', JSON.stringify(artworks));
+    } catch (e) {
+      console.warn('Storage quota exceeded for artworks', e);
+    }
+  }, [artworks]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_playlists', JSON.stringify(playlists));
+  }, [playlists]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_web_music', JSON.stringify(webMusic));
+  }, [webMusic]);
+
+  useEffect(() => {
+    localStorage.setItem('fb_submitted_ideas', JSON.stringify(submittedIdeas));
+  }, [submittedIdeas]);
+
+  // ------------------------------------------------------------------
+  // MULTI-DEVICE CLOUD SYNC (Built-in /api/sync + configurable REST + localStorage)
+  // ------------------------------------------------------------------
+  const [customSyncEndpoint, setCustomSyncEndpoint] = useState<string>(() =>
+    getConfiguredSyncEndpoint()
+  );
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(() => ({
+    state: isBrowserOnline() ? 'idle' : 'offline',
+    lastSyncedAt: getLastLocalSyncTimestamp(),
+    endpoint: getConfiguredSyncEndpoint(),
+  }));
+
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isFirebaseAuthReady, setIsFirebaseAuthReady] = useState(false);
+  const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
+  const [firebaseAuthError, setFirebaseAuthError] = useState<string | null>(null);
+
+  const isApplyingRemoteRef = useRef<boolean>(false);
+  const hasMountedSyncRef = useRef<boolean>(false);
+  const pushTimerRef = useRef<number | null>(null);
+  const latestPayloadRef = useRef<AquariumSyncPayload>({
+    characters: [],
+    defaultTags: PRESET_DEFAULT_TAGS,
+    roleplayScenarios: [],
+    characterNotes: [],
+    partners: DEFAULT_PARTNERS,
+    connectLinks: EMPTY_CONNECT_LINKS,
+    webMusic: createDefaultWebMusic(),
+    artworks: [],
+    submittedIdeas: [],
+    siteTitles: DEFAULT_SITE_TITLES,
+    announcement: '',
+  });
+
+  const buildCurrentSyncPayload = useCallback(
+    (): AquariumSyncPayload => ({
+      characters,
+      defaultTags,
+      roleplayScenarios,
+      characterNotes,
+      partners,
+      connectLinks,
+      webMusic,
+      artworks,
+      submittedIdeas,
+      siteTitles,
+      announcement,
+    }),
+    [
+      characters,
+      defaultTags,
+      roleplayScenarios,
+      characterNotes,
+      partners,
+      connectLinks,
+      webMusic,
+      artworks,
+      submittedIdeas,
+      siteTitles,
+      announcement,
+    ]
+  );
+
+  latestPayloadRef.current = buildCurrentSyncPayload();
+
+  const applySyncedPayload = useCallback((payload: AquariumSyncPayload, updatedAt: number) => {
+    isApplyingRemoteRef.current = true;
+    latestPayloadRef.current = payload;
+    setCharacters(payload.characters);
+    setDefaultTags(payload.defaultTags);
+    setRoleplayScenarios(payload.roleplayScenarios);
+    setCharacterNotes(payload.characterNotes);
+    setPartners(normalizePartnersList(payload.partners));
+    setConnectLinks(payload.connectLinks);
+    setWebMusic(payload.webMusic);
+    setArtworks(payload.artworks);
+    setSubmittedIdeas(payload.submittedIdeas);
+    setSiteTitles(payload.siteTitles);
+    setAnnouncement(payload.announcement);
+    setNoticeDraft(payload.announcement);
+    setLastLocalSyncTimestamp(updatedAt);
+    window.setTimeout(() => {
+      isApplyingRemoteRef.current = false;
+    }, 100);
+  }, []);
+
+  const applyRemotePatch = useCallback((patch: Partial<AquariumSyncPayload>, updatedAt: number) => {
+    isApplyingRemoteRef.current = true;
+    if (patch.characters) setCharacters(patch.characters);
+    if (patch.defaultTags) setDefaultTags(patch.defaultTags);
+    if (patch.roleplayScenarios) setRoleplayScenarios(patch.roleplayScenarios);
+    if (patch.characterNotes) setCharacterNotes(patch.characterNotes);
+    if (patch.partners) setPartners(normalizePartnersList(patch.partners));
+    if (patch.connectLinks) setConnectLinks(patch.connectLinks);
+    if (patch.webMusic && patch.webMusic.length > 0) setWebMusic(patch.webMusic);
+    if (patch.artworks) setArtworks(patch.artworks);
+    if (patch.submittedIdeas) setSubmittedIdeas(patch.submittedIdeas);
+    if (patch.siteTitles) setSiteTitles(patch.siteTitles);
+    if (patch.announcement) {
+      setAnnouncement(patch.announcement);
+      setNoticeDraft(patch.announcement);
+    }
+    latestPayloadRef.current = {
+      ...latestPayloadRef.current,
+      ...patch,
+      partners: patch.partners ? normalizePartnersList(patch.partners) : latestPayloadRef.current.partners,
+      webMusic:
+        patch.webMusic && patch.webMusic.length > 0
+          ? patch.webMusic
+          : latestPayloadRef.current.webMusic,
+    };
+    setLastLocalSyncTimestamp(updatedAt);
+    window.setTimeout(() => {
+      isApplyingRemoteRef.current = false;
+    }, 100);
+  }, []);
+
+  const handlePullFromCloud = useCallback(
+    async (forceAcceptIfAvailable: boolean = false): Promise<boolean> => {
+      if (!isBrowserOnline()) {
+        setSyncStatus((prev) => ({
+          ...prev,
+          state: 'offline',
+          message: 'Ngoại tuyến · Lưu localStorage',
+        }));
+        return false;
+      }
+
+      setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: undefined }));
+
+      let firestorePulled = false;
+      let latestRemoteTs = getLastLocalSyncTimestamp();
+
+      // 1. Pull from Cloud Firestore (primary Firebase persistence)
+      try {
+        const fbRes = await pullAquariumFromFirestore(isFirebaseAdmin, firebaseUser);
+        if (
+          fbRes.hasRemoteData &&
+          (forceAcceptIfAvailable || fbRes.updatedAt > latestRemoteTs)
+        ) {
+          applySyncedPayload(fbRes.payload, fbRes.updatedAt);
+          latestRemoteTs = fbRes.updatedAt;
+          firestorePulled = true;
+        }
+      } catch (fbErr) {
+        // Re-throw structured FirestoreErrorInfo on permission denial so ErrorBoundary / console captures it
+        if (fbErr instanceof Error && fbErr.message.startsWith('{')) {
+          throw fbErr;
+        }
+      }
+
+      // 2. Also check /api/sync fallback endpoint
+      const res = await pullCloudSnapshot(customSyncEndpoint);
+      if (
+        res.ok &&
+        res.snapshot &&
+        (forceAcceptIfAvailable && !firestorePulled
+          ? Boolean(sanitizeSyncPayload(res.snapshot.data)) && res.snapshot.updatedAt >= latestRemoteTs
+          : shouldAcceptRemoteSnapshot(latestRemoteTs, res.snapshot))
+      ) {
+        applySyncedPayload(res.snapshot.data, res.snapshot.updatedAt);
+        setSyncStatus({
+          state: 'synced',
+          lastSyncedAt: res.snapshot.updatedAt,
+          endpoint: customSyncEndpoint,
+          message: firestorePulled ? 'Đã đồng bộ Firebase & Cloud' : 'Đã cập nhật mới nhất',
+        });
+        return true;
+      }
+
+      if (firestorePulled) {
+        setSyncStatus({
+          state: 'synced',
+          lastSyncedAt: latestRemoteTs,
+          endpoint: 'Firebase Firestore',
+          message: 'Đã đồng bộ từ Firebase',
+        });
+        return true;
+      }
+
+      if (!res.ok) {
+        setSyncStatus((prev) => ({
+          ...prev,
+          state: res.offline ? 'offline' : 'error',
+          message: res.offline
+            ? 'Ngoại tuyến · Lưu localStorage'
+            : 'Đã lưu cục bộ (localStorage)',
+        }));
+        return false;
+      }
+
+      setSyncStatus((prev) => ({
+        ...prev,
+        state: 'synced',
+        lastSyncedAt: res.snapshot?.updatedAt || prev.lastSyncedAt,
+        endpoint: customSyncEndpoint,
+      }));
+      return Boolean(res.snapshot);
+    },
+    [customSyncEndpoint, applySyncedPayload, isFirebaseAdmin, firebaseUser]
+  );
+
+  const pushLatestSnapshotNow = useCallback(
+    async (overridePayload?: AquariumSyncPayload): Promise<boolean> => {
+      if (pushTimerRef.current) {
+        window.clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = null;
+      }
+      const payload = overridePayload ?? latestPayloadRef.current;
+      if (!isBrowserOnline()) {
+        setSyncStatus((prev) => ({
+          ...prev,
+          state: 'offline',
+          message: 'Ngoại tuyến · Lưu localStorage',
+        }));
+        return false;
+      }
+      setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: undefined }));
+
+      let firestoreSaved = false;
+      if (firebaseUser && isFirebaseAdmin) {
+        const fbTs = await pushAquariumToFirestore(payload, firebaseUser);
+        setLastLocalSyncTimestamp(fbTs);
+        firestoreSaved = true;
+      }
+
+      const res = await pushCloudSnapshot(payload, ADMIN_DEFAULT_PASSWORD, customSyncEndpoint);
+      if (firestoreSaved || (res.ok && res.snapshot)) {
+        const ts = res.snapshot?.updatedAt || Date.now();
+        setSyncStatus({
+          state: 'synced',
+          lastSyncedAt: ts,
+          endpoint: firestoreSaved ? 'Firebase Firestore' : customSyncEndpoint,
+          message: firestoreSaved ? 'Đã lưu lên Firebase Cloud' : 'Đã lưu lên Cloud',
+        });
+        return true;
+      }
+      setSyncStatus((prev) => ({
+        ...prev,
+        state: res.offline ? 'offline' : 'error',
+        message: res.offline
+          ? 'Ngoại tuyến · Lưu localStorage'
+          : 'Đã lưu cục bộ (localStorage)',
+      }));
+      return false;
+    },
+    [customSyncEndpoint, firebaseUser, isFirebaseAdmin]
+  );
+
+  const handlePushToCloud = useCallback(async (): Promise<boolean> => {
+    return pushLatestSnapshotNow(latestPayloadRef.current);
+  }, [pushLatestSnapshotNow]);
+
+  const handleSaveAndSyncNow = useCallback(async (): Promise<boolean> => {
+    // Allow any same-tick React state updates to commit or already reflect in latestPayloadRef
+    return pushLatestSnapshotNow(latestPayloadRef.current);
+  }, [pushLatestSnapshotNow]);
+
+  const handleAdminLogout = useCallback(() => {
+    const snapshotBeforeLogout = latestPayloadRef.current;
+    if (pushTimerRef.current) {
+      window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = null;
+    }
+    setIsAdminLoggedIn(false);
+    setIsEditMode(false);
+    void pushLatestSnapshotNow(snapshotBeforeLogout);
+  }, [pushLatestSnapshotNow]);
+
+  const handleUpdateSyncEndpoint = useCallback((nextEndpoint: string) => {
+    const saved = saveConfiguredSyncEndpoint(nextEndpoint);
+    setCustomSyncEndpoint(saved);
+    setSyncStatus((prev) => ({ ...prev, endpoint: saved }));
+  }, []);
+
+  const handleExportBackup = useCallback(() => {
+    const snapshot = {
+      version: 1,
+      updatedAt: Date.now(),
+      data: latestPayloadRef.current,
+    };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `seally-aquarium-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, []);
+
+  const handleImportBackup = useCallback(
+    (jsonText: string): { ok: boolean; error?: string } => {
+      try {
+        const parsed = JSON.parse(jsonText) as { data?: unknown; updatedAt?: number };
+        const rawData = parsed && typeof parsed === 'object' && 'data' in parsed ? parsed.data : parsed;
+        const sanitized = sanitizeSyncPayload(rawData);
+        if (!sanitized) {
+          return { ok: false, error: 'Cấu trúc file JSON không đúng định dạng tiệm cá.' };
+        }
+        const ts = typeof parsed.updatedAt === 'number' && parsed.updatedAt > 0 ? parsed.updatedAt : Date.now();
+        localStorage.setItem(DEFAULT_PLAYLIST_VERSION_KEY, DEFAULT_PLAYLIST_VERSION);
+        if (sanitized.webMusic.length < DEFAULT_WEB_MUSIC.length) {
+          localStorage.setItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY, '1');
+        } else {
+          localStorage.removeItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY);
+        }
+        setCurrentSongIndex(0);
+        applySyncedPayload(sanitized, ts);
+        if (isAdminLoggedIn) {
+          void pushLatestSnapshotNow(sanitized);
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Không thể đọc file JSON.' };
+      }
+    },
+    [applySyncedPayload, isAdminLoggedIn, pushLatestSnapshotNow]
+  );
+
+  const handleFirebaseSignIn = useCallback(async () => {
+    setFirebaseAuthError(null);
+    try {
+      const user = await signInWithGoogle();
+      const adminOk = await checkFirestoreAdminAccess(user);
+      if (adminOk) {
+        setIsFirebaseAdmin(true);
+        setIsAdminLoggedIn(true);
+        setIsEditMode(true);
+        const fbRes = await pullAquariumFromFirestore(true, user);
+        if (!fbRes.hasRemoteData) {
+          await pushAquariumToFirestore(latestPayloadRef.current, user);
+          setSyncStatus({
+            state: 'synced',
+            lastSyncedAt: Date.now(),
+            endpoint: 'Firebase Firestore',
+            message: 'Đã khởi tạo dữ liệu lên Firebase',
+          });
+        } else {
+          applySyncedPayload(fbRes.payload, fbRes.updatedAt);
+          setSyncStatus({
+            state: 'synced',
+            lastSyncedAt: fbRes.updatedAt,
+            endpoint: 'Firebase Firestore',
+            message: 'Đã đồng bộ từ Firebase',
+          });
+        }
+      } else {
+        setFirebaseAuthError(
+          `Tài khoản ${user.email || ''} đã kết nối nhưng không có quyền Admin Firebase.`
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể đăng nhập Google.';
+      if (!msg.includes('popup-closed-by-user')) {
+        setFirebaseAuthError(msg);
+      }
+    }
+  }, [applySyncedPayload]);
+
+  const handleFirebaseSignOut = useCallback(async () => {
+    await signOutGoogle();
+    setFirebaseUser(null);
+    setIsFirebaseAdmin(false);
+    setFirebaseAuthError(null);
+  }, []);
+
+  // Subscribe to Firebase Auth changes and attach realtime Firestore listeners only when authenticated
+  useEffect(() => {
+    const unsubscribe = subscribeAuthChanges(async (user) => {
+      setFirebaseUser(user);
+      setIsFirebaseAuthReady(true);
+      if (user && user.emailVerified) {
+        try {
+          await ensureFirebaseUserProfile(user);
+        } catch (err) {
+          console.warn('Could not sync Firebase user profile', err);
+        }
+        const adminOk = isFirebaseAdminUser(user) || (await checkFirestoreAdminAccess(user));
+        setIsFirebaseAdmin(adminOk);
+        if (adminOk) {
+          setIsAdminLoggedIn(true);
+        }
+      } else {
+        setIsFirebaseAdmin(false);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!isFirebaseAuthReady || !firebaseUser || !firebaseUser.emailVerified) return;
+    const unsubscribe = subscribeAquariumRealtime(
+      firebaseUser,
+      isFirebaseAdmin,
+      (patch, updatedAt) => {
+        applyRemotePatch(patch, updatedAt);
+        setSyncStatus((prev) => ({
+          ...prev,
+          state: 'synced',
+          lastSyncedAt: updatedAt,
+          endpoint: 'Firebase Firestore',
+        }));
+      }
+    );
+    return () => unsubscribe();
+  }, [isFirebaseAuthReady, firebaseUser, isFirebaseAdmin, applyRemotePatch]);
+
+  // Pull latest cloud snapshot on startup, tab focus, visibility return, or reconnect
+  useEffect(() => {
+    void handlePullFromCloud(false);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void handlePullFromCloud(false);
+      }
+    };
+    const onFocusOrOnline = () => {
+      void handlePullFromCloud(false);
+    };
+    const onOffline = () => {
+      setSyncStatus((prev) => ({
+        ...prev,
+        state: 'offline',
+        message: 'Ngoại tuyến · Lưu localStorage',
+      }));
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocusOrOnline);
+    window.addEventListener('online', onFocusOrOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocusOrOnline);
+      window.removeEventListener('online', onFocusOrOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [handlePullFromCloud]);
+
+  // Auto-push debounced whenever Admin modifies any synced data
+  useEffect(() => {
+    if (!hasMountedSyncRef.current) {
+      hasMountedSyncRef.current = true;
+      return;
+    }
+    if (!isAdminLoggedIn || isApplyingRemoteRef.current) return;
+
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    pushTimerRef.current = window.setTimeout(() => {
+      void pushLatestSnapshotNow();
+    }, 500);
+
+    return () => {
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    };
+  }, [
+    isAdminLoggedIn,
+    characters,
+    defaultTags,
+    roleplayScenarios,
+    characterNotes,
+    partners,
+    connectLinks,
+    webMusic,
+    artworks,
+    submittedIdeas,
+    siteTitles,
+    announcement,
+    pushLatestSnapshotNow,
+  ]);
+
+  // Audio playback controls
+  const handleNextSong = useCallback(() => {
+    if (webMusic.length === 0) return;
+    const nextIdx = findNextAvailablePreviewIndex(currentSongIndex, webMusic, 'next');
+    setCurrentSongIndex(nextIdx);
+    setIsPlaying(true);
+    setCurrentTime(0);
+  }, [currentSongIndex, webMusic]);
+
+  const handlePrevSong = useCallback(() => {
+    if (webMusic.length === 0) return;
+    const prevIdx = findNextAvailablePreviewIndex(currentSongIndex, webMusic, 'prev');
+    setCurrentSongIndex(prevIdx);
+    setIsPlaying(true);
+    setCurrentTime(0);
+  }, [currentSongIndex, webMusic]);
+
+  const handleShuffle = useCallback(() => {
+    if (webMusic.length === 0) return;
+    const shuffled = [...webMusic];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    setWebMusic(shuffled);
+    const nextPreviewIdx = shuffled.findIndex((s) => hasValidPreview(s));
+    const targetIdx = nextPreviewIdx !== -1 ? nextPreviewIdx : 0;
+    setCurrentSongIndex(targetIdx);
+    setIsPlaying(true);
+    setCurrentTime(0);
+  }, [webMusic]);
+
+  const handleSeek = (time: number) => {
+    if (audioRef.current && !isNaN(time)) {
+      audioRef.current.currentTime = time;
+      setCurrentTime(time);
+    }
+  };
+
+  const currentSong = webMusic[currentSongIndex] || null;
+
+  const resolveAndAttachPreview = useCallback(async (song: PlaylistItem): Promise<string | null> => {
+    const existing = getDirectAudioUrl(song);
+    if (existing) return existing;
+    if (triedPreviewLookupRef.current.has(song.id)) return null;
+    triedPreviewLookupRef.current.add(song.id);
+
+    try {
+      const params = new URLSearchParams({
+        title: song.title,
+        artist: song.artist || '',
+      });
+      const res = await fetch(`/api/music/preview?${params.toString()}`);
+      if (!res.ok) return null;
+      const data = (await res.json()) as { previewUrl?: string | null };
+      if (data.previewUrl && typeof data.previewUrl === 'string') {
+        const resolvedUrl = data.previewUrl;
+        setWebMusic((prev) =>
+          prev.map((item) => (item.id === song.id ? { ...item, previewUrl: resolvedUrl } : item))
+        );
+        return resolvedUrl;
+      }
+    } catch {
+      // Ignore network lookup failures cleanly
+    }
+    return null;
+  }, []);
+
+  useEffect(() => {
+    if (webMusic.length > 0 && currentSongIndex >= webMusic.length) {
+      setCurrentSongIndex(0);
+    }
+  }, [webMusic.length, currentSongIndex]);
+
+  useEffect(() => {
+    if (!audioRef.current || !currentSong) return;
+
+    const audio = audioRef.current;
+    const targetUrl = getDirectAudioUrl(currentSong);
+
+    if (!targetUrl) {
+      if (!isPlaying) return;
+
+      let cancelled = false;
+      if (!triedPreviewLookupRef.current.has(currentSong.id)) {
+        setPlayerNotice(`Đang tìm preview 30s cho "${currentSong.title}"...`);
+        void resolveAndAttachPreview(currentSong).then((foundUrl) => {
+          if (cancelled) return;
+          if (foundUrl) {
+            setPlayerNotice(null);
+            return;
+          }
+          setPlayerNotice(`"${currentSong.title}" chưa có preview. Đang chuyển bài tiếp theo...`);
+          const nextIdx = findNextAvailablePreviewIndex(currentSongIndex, webMusic, 'next');
+          if (nextIdx !== currentSongIndex) {
+            window.setTimeout(() => {
+              if (!cancelled) {
+                setCurrentSongIndex(nextIdx);
+                setPlayerNotice(null);
+              }
+            }, 900);
+          }
+        });
+        return () => {
+          cancelled = true;
+        };
+      }
+
+      setPlayerNotice(`"${currentSong.title}" chưa có preview. Đang chuyển bài tiếp theo...`);
+      const nextIdx = findNextAvailablePreviewIndex(currentSongIndex, webMusic, 'next');
+      if (nextIdx !== currentSongIndex) {
+        const timeout = window.setTimeout(() => {
+          setCurrentSongIndex(nextIdx);
+          setPlayerNotice(null);
+        }, 900);
+        return () => window.clearTimeout(timeout);
+      }
+      return;
+    }
+
+    if (audio.src !== targetUrl) {
+      audio.src = targetUrl;
+      audio.load();
+    }
+
+    if (isPlaying) {
+      setPlayerNotice(null);
+      const playPromise = audio.play();
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => setIsAutoplayBlocked(false))
+          .catch((err) => {
+            if (err.name === 'NotAllowedError') {
+              setIsAutoplayBlocked(true);
+              setIsPlaying(false);
+            }
+          });
+      }
+    } else {
+      audio.pause();
+    }
+  }, [isPlaying, currentSongIndex, currentSong, webMusic, resolveAndAttachPreview]);
+
+  const handleTogglePlay = () => {
+    if (webMusic.length === 0) {
+      handleOpenFolder('playlist');
+      return;
+    }
+    setIsPlaying(!isPlaying);
+  };
+
+  // Character handlers
+  const handleToggleFavorite = (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setFavoriteIds((prev) => toggleFavoriteId(prev, id));
+  };
+
+  const handleLikeCharacter = (charId: string) => {
+    const targetChar = characters.find((c) => c.id === charId);
+    setCharacters((prev) =>
+      prev.map((c) => (c.id === charId ? incrementCharacterLikes(c) : c))
+    );
+    if (selectedChar && selectedChar.id === charId) {
+      setSelectedChar((prev) => (prev ? incrementCharacterLikes(prev) : null));
+    }
+    if (firebaseUser && firebaseUser.emailVerified && targetChar) {
+      void likeCharacterInFirestore(targetChar);
+    }
+    if (!isAdminLoggedIn) {
+      void pushGuestEventToCloud({ type: 'like', characterId: charId });
+    }
+  };
+
+  const handleAddComment = (charId: string, author: string, content: string) => {
+    const targetChar = characters.find((c) => c.id === charId);
+    const newComment = {
+      id: `cmt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      author,
+      content,
+      createdAt: Date.now(),
+    };
+    setCharacters((prev) =>
+      prev.map((c) =>
+        c.id === charId ? { ...c, comments: [...(c.comments || []), newComment] } : c
+      )
+    );
+    if (selectedChar && selectedChar.id === charId) {
+      setSelectedChar((prev) =>
+        prev ? { ...prev, comments: [...(prev.comments || []), newComment] } : null
+      );
+    }
+    if (firebaseUser && firebaseUser.emailVerified && targetChar) {
+      void commentCharacterInFirestore(targetChar, newComment);
+    }
+    if (!isAdminLoggedIn) {
+      void pushGuestEventToCloud({ type: 'comment', characterId: charId, comment: newComment });
+    }
+  };
+
+  const handleAddCharacter = (
+    newCharData: Omit<Character, 'id' | 'likes' | 'comments' | 'createdAt'>
+  ) => {
+    const newChar: Character = {
+      ...newCharData,
+      id: `char_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      likes: 0,
+      comments: [],
+      createdAt: Date.now(),
+    };
+    setCharacters((prev) => {
+      const next = [newChar, ...prev];
+      latestPayloadRef.current = { ...latestPayloadRef.current, characters: next };
+      return next;
+    });
+  };
+
+  const handleDeleteCharacter = (id: string) => {
+    setCharacters((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      latestPayloadRef.current = { ...latestPayloadRef.current, characters: next };
+      return next;
+    });
+    setFavoriteIds((prev) => prev.filter((favId) => favId !== id));
+    if (selectedChar?.id === id) {
+      setIsCharDetailOpen(false);
+      setSelectedChar(null);
+    }
+  };
+
+  // Artwork handlers
+  const handleAddArtwork = async (newArt: Omit<Artwork, 'id' | 'createdAt'>) => {
+    const art: Artwork = {
+      ...newArt,
+      id: `art_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      createdAt: Date.now(),
+    };
+    const updated = [art, ...artworks];
+    setArtworks(updated);
+    latestPayloadRef.current = { ...latestPayloadRef.current, artworks: updated };
+    try {
+      localStorage.setItem('fb_artworks', JSON.stringify(updated));
+    } catch (e) {
+      console.warn('Storage quota for artworks', e);
+    }
+    await saveArtworkToDB(art);
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void submitArtworkToFirestore(art);
+    }
+    if (!isAdminLoggedIn) {
+      void pushGuestEventToCloud({
+        type: 'artwork',
+        item: art as unknown as Record<string, unknown>,
+      });
+    }
+  };
+
+  const handleApproveArtwork = async (id: string) => {
+    const updated = artworks.map((a) =>
+      a.id === id ? { ...a, status: 'approved' as const } : a
+    );
+    setArtworks(updated);
+    latestPayloadRef.current = { ...latestPayloadRef.current, artworks: updated };
+    try {
+      localStorage.setItem('fb_artworks', JSON.stringify(updated));
+    } catch (e) {
+      console.warn('Storage quota for artworks', e);
+    }
+    const target = updated.find((a) => a.id === id);
+    if (target) await saveArtworkToDB(target);
+  };
+
+  const handleDeleteArtwork = async (id: string) => {
+    const updated = artworks.filter((a) => a.id !== id);
+    setArtworks(updated);
+    latestPayloadRef.current = { ...latestPayloadRef.current, artworks: updated };
+    try {
+      localStorage.setItem('fb_artworks', JSON.stringify(updated));
+    } catch (e) {
+      console.warn('Storage quota for artworks', e);
+    }
+    await deleteArtworkFromDB(id);
+  };
+
+  // Enter aquarium from cover screen
+  const handleEnterAquarium = () => {
+    if (exitedToCoverRef.current) {
+      setBannerIndex((prev) => getNextBannerIndex(prev, CHIIKAWA_BANNERS.length));
+      exitedToCoverRef.current = false;
+    }
+    setInCoverView(false);
+    setIsPlaying(true);
+    setCurrentTime(0);
+
+    const firstSong = webMusic[currentSongIndex] || webMusic[0];
+    const initialUrl = getDirectAudioUrl(firstSong);
+
+    if (audioRef.current && initialUrl) {
+      audioRef.current.src = initialUrl;
+      audioRef.current
+        .play()
+        .then(() => setIsAutoplayBlocked(false))
+        .catch((err) => {
+          if (err.name === 'NotAllowedError') {
+            setIsAutoplayBlocked(true);
+          }
+        });
+    }
+  };
+
+  const handleSelectSong = (index: number) => {
+    if (index >= 0 && index < webMusic.length) {
+      const selected = webMusic[index];
+      const directUrl = getDirectAudioUrl(selected);
+      if (!directUrl && triedPreviewLookupRef.current.has(selected.id)) {
+        setPlayerNotice(`"${selected.title}" chưa có preview. Đang chuyển bài tiếp theo...`);
+        const nextIdx = findNextAvailablePreviewIndex(index, webMusic, 'next');
+        setCurrentSongIndex(nextIdx);
+        setIsPlaying(true);
+        setCurrentTime(0);
+        setTimeout(() => setPlayerNotice(null), 3000);
+      } else {
+        setPlayerNotice(
+          directUrl ? null : `Đang tìm preview 30s cho "${selected.title}"...`
+        );
+        setCurrentSongIndex(index);
+        setIsPlaying(true);
+        setCurrentTime(0);
+      }
+    }
+  };
+
+  const handleAddWebMusic = (song: Omit<PlaylistItem, 'id'>) => {
+    const newSong: PlaylistItem = {
+      ...song,
+      id: `bgm_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    };
+    localStorage.setItem(DEFAULT_PLAYLIST_VERSION_KEY, DEFAULT_PLAYLIST_VERSION);
+    localStorage.setItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY, '1');
+    setWebMusic((prev) => {
+      const next = [...prev, newSong];
+      latestPayloadRef.current = { ...latestPayloadRef.current, webMusic: next };
+      return next;
+    });
+    if (!getDirectAudioUrl(newSong)) {
+      void resolveAndAttachPreview(newSong);
+    }
+  };
+
+  const handleDeleteSong = (songId: string) => {
+    const removeIdx = webMusic.findIndex((s) => s.id === songId);
+    if (removeIdx === -1) return;
+    const updated = webMusic.filter((s) => s.id !== songId);
+    localStorage.setItem(DEFAULT_PLAYLIST_VERSION_KEY, DEFAULT_PLAYLIST_VERSION);
+    if (updated.length > 0) {
+      localStorage.setItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY, '1');
+    } else {
+      localStorage.removeItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY);
+    }
+    setWebMusic(updated);
+    latestPayloadRef.current = { ...latestPayloadRef.current, webMusic: updated };
+    if (updated.length === 0) {
+      setIsPlaying(false);
+      setCurrentSongIndex(0);
+    } else if (removeIdx < currentSongIndex) {
+      setCurrentSongIndex(currentSongIndex - 1);
+    } else if (removeIdx === currentSongIndex) {
+      setCurrentSongIndex(Math.min(currentSongIndex, updated.length - 1));
+    }
+  };
+
+  const handleRestoreDefaultPlaylist = () => {
+    const defaults = createDefaultWebMusic();
+    triedPreviewLookupRef.current.clear();
+    localStorage.setItem(DEFAULT_PLAYLIST_VERSION_KEY, DEFAULT_PLAYLIST_VERSION);
+    localStorage.removeItem(DEFAULT_PLAYLIST_ADMIN_EDITED_KEY);
+    setWebMusic(defaults);
+    setCurrentSongIndex(0);
+    setCurrentTime(0);
+    latestPayloadRef.current = { ...latestPayloadRef.current, webMusic: defaults };
+  };
+
+  const handleUpdateDefaultTags = (newTags: string[]) => {
+    setDefaultTags(newTags);
+    latestPayloadRef.current = { ...latestPayloadRef.current, defaultTags: newTags };
+  };
+
+  const handleAddScenario = (scenarioData: Omit<RoleplayScenario, 'id' | 'createdAt'>) => {
+    const newScenario: RoleplayScenario = {
+      ...scenarioData,
+      id: `rp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      createdAt: Date.now(),
+    };
+    setRoleplayScenarios((prev) => {
+      const next = [newScenario, ...prev];
+      latestPayloadRef.current = { ...latestPayloadRef.current, roleplayScenarios: next };
+      return next;
+    });
+  };
+
+  const handleDeleteScenario = (id: string) => {
+    setRoleplayScenarios((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      latestPayloadRef.current = { ...latestPayloadRef.current, roleplayScenarios: next };
+      return next;
+    });
+  };
+
+  // Tệp 6: Character Note CRUD
+  const handleAddNote = (noteData: Omit<CharacterNote, 'id' | 'createdAt'>) => {
+    const newNote: CharacterNote = {
+      ...noteData,
+      id: `note_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      createdAt: Date.now(),
+    };
+    setCharacterNotes((prev) => {
+      const next = [newNote, ...prev];
+      latestPayloadRef.current = { ...latestPayloadRef.current, characterNotes: next };
+      return next;
+    });
+  };
+
+  const handleUpdateNote = (
+    id: string,
+    updates: Partial<Omit<CharacterNote, 'id' | 'createdAt'>>
+  ) => {
+    setCharacterNotes((prev) => {
+      const next = prev.map((n) => (n.id === id ? { ...n, ...updates, updatedAt: Date.now() } : n));
+      latestPayloadRef.current = { ...latestPayloadRef.current, characterNotes: next };
+      return next;
+    });
+  };
+
+  const handleDeleteNote = (id: string) => {
+    setCharacterNotes((prev) => {
+      const next = prev.filter((n) => n.id !== id);
+      latestPayloadRef.current = { ...latestPayloadRef.current, characterNotes: next };
+      return next;
+    });
+  };
+
+  const handleUpdatePartner = (
+    id: string,
+    updates: Partial<Omit<PartnerProfile, 'id'>>
+  ) => {
+    setPartners((prev) => {
+      const next = prev.map((p) => (p.id === id ? { ...p, ...updates } : p));
+      latestPayloadRef.current = { ...latestPayloadRef.current, partners: next };
+      return next;
+    });
+  };
+
+  const handleUpdateConnectLinks = (links: ConnectLinks) => {
+    setConnectLinks(links);
+    latestPayloadRef.current = { ...latestPayloadRef.current, connectLinks: links };
+  };
+
+  const openAdminAtTab = (tab: AdminDashboardTab) => {
+    setAdminInitialTab(tab);
+    setIsAdminModalOpen(true);
+  };
+
+  const handleSubmitIdea = (ideaData: Omit<IdeaSubmission, 'id' | 'createdAt'>) => {
+    const newIdea: IdeaSubmission = {
+      ...ideaData,
+      id: `idea_${Date.now()}`,
+      createdAt: Date.now(),
+    };
+    setSubmittedIdeas((prev) => {
+      const next = [newIdea, ...prev];
+      latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: next };
+      return next;
+    });
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void submitIdeaToFirestore(newIdea);
+    }
+    if (!isAdminLoggedIn) {
+      void pushGuestEventToCloud({
+        type: 'idea',
+        item: newIdea as unknown as Record<string, unknown>,
+      });
+    }
+  };
+
+  const handleSaveNotice = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noticeDraft.trim()) return;
+    const trimmed = noticeDraft.trim();
+    setAnnouncement(trimmed);
+    latestPayloadRef.current = { ...latestPayloadRef.current, announcement: trimmed };
+    setIsEditingNotice(false);
+  };
+
+  const progressPercent =
+    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  const handleProgressBarClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    if (rect.width > 0 && duration > 0) {
+      handleSeek((clickX / rect.width) * duration);
+    }
+  };
+
+  // 6 Main Folders + Conditional 7th Folder (Duyệt Tranh ONLY when pendingArtworks.length > 0)
+  const folderItems: Array<
+    FolderMeta & {
+      badgeCount?: number;
+      titleKey: keyof SiteTitles;
+      subtitleKey: keyof SiteTitles;
+      rawTitle: string;
+      rawSubtitle: string;
+    }
+  > = useMemo(() => {
+    const baseFolders: Array<
+      FolderMeta & {
+        badgeCount?: number;
+        titleKey: keyof SiteTitles;
+        subtitleKey: keyof SiteTitles;
+        rawTitle: string;
+        rawSubtitle: string;
+      }
+    > = [
+      {
+        id: 'characters',
+        title: siteTitles.folderCharactersTitle,
+        subtitle: formatCountText(siteTitles.folderCharactersSubtitle, characters.length),
+        rawTitle: siteTitles.folderCharactersTitle,
+        rawSubtitle: siteTitles.folderCharactersSubtitle,
+        titleKey: 'folderCharactersTitle',
+        subtitleKey: 'folderCharactersSubtitle',
+        pattern: 'apple-polka',
+        tabColor: '#EB749D',
+        sticker: '🐟',
+      },
+      {
+        id: 'roleplay',
+        title: siteTitles.folderRoleplayTitle,
+        subtitle: siteTitles.folderRoleplaySubtitle,
+        rawTitle: siteTitles.folderRoleplayTitle,
+        rawSubtitle: siteTitles.folderRoleplaySubtitle,
+        titleKey: 'folderRoleplayTitle',
+        subtitleKey: 'folderRoleplaySubtitle',
+        pattern: 'butter-gray-dots',
+        tabColor: '#FCF3C7',
+        sticker: '🍭',
+      },
+      {
+        id: 'hoano',
+        title: siteTitles.folderHoanoTitle,
+        subtitle: formatCountText(siteTitles.folderHoanoSubtitle, uniqueArtistCount),
+        rawTitle: siteTitles.folderHoanoTitle,
+        rawSubtitle: siteTitles.folderHoanoSubtitle,
+        titleKey: 'folderHoanoTitle',
+        subtitleKey: 'folderHoanoSubtitle',
+        pattern: 'mint-pink-stars',
+        tabColor: '#EB5D87',
+        sticker: '🎨',
+      },
+      {
+        id: 'khoanh',
+        title: siteTitles.folderKhoanhTitle,
+        subtitle: formatCountText(siteTitles.folderKhoanhSubtitle, approvedArtworkCount),
+        rawTitle: siteTitles.folderKhoanhTitle,
+        rawSubtitle: siteTitles.folderKhoanhSubtitle,
+        titleKey: 'folderKhoanhTitle',
+        subtitleKey: 'folderKhoanhSubtitle',
+        pattern: 'sky-butter-stripes',
+        tabColor: '#CBD6FF',
+        sticker: '🖼️',
+      },
+      {
+        id: 'idea',
+        title: siteTitles.folderIdeaTitle,
+        subtitle: siteTitles.folderIdeaSubtitle,
+        rawTitle: siteTitles.folderIdeaTitle,
+        rawSubtitle: siteTitles.folderIdeaSubtitle,
+        titleKey: 'folderIdeaTitle',
+        subtitleKey: 'folderIdeaSubtitle',
+        pattern: 'envelope-heart',
+        tabColor: '#F5F7FA',
+        sticker: '💌',
+      },
+      {
+        id: 'notes',
+        title: siteTitles.folderNotesTitle,
+        subtitle: formatCountText(siteTitles.folderNotesSubtitle, characterNotes.length),
+        rawTitle: siteTitles.folderNotesTitle,
+        rawSubtitle: siteTitles.folderNotesSubtitle,
+        titleKey: 'folderNotesTitle',
+        subtitleKey: 'folderNotesSubtitle',
+        pattern: 'monster-mouth',
+        tabColor: '#FAF2F2',
+        sticker: '📖',
+      },
+      {
+        id: 'partners',
+        title: siteTitles.folderPartnersTitle,
+        subtitle: formatCountText(siteTitles.folderPartnersSubtitle, partners.length),
+        rawTitle: siteTitles.folderPartnersTitle,
+        rawSubtitle: siteTitles.folderPartnersSubtitle,
+        titleKey: 'folderPartnersTitle',
+        subtitleKey: 'folderPartnersSubtitle',
+        pattern: 'sage-eight-stars',
+        tabColor: '#96C892',
+        sticker: '🌿',
+      },
+    ];
+
+    if (pendingArtworks.length > 0) {
+      baseFolders.push({
+        id: 'duyettranh',
+        title: siteTitles.folderDuyettranhTitle,
+        subtitle: formatCountText(siteTitles.folderDuyettranhSubtitle, pendingArtworks.length),
+        rawTitle: siteTitles.folderDuyettranhTitle,
+        rawSubtitle: siteTitles.folderDuyettranhSubtitle,
+        titleKey: 'folderDuyettranhTitle',
+        subtitleKey: 'folderDuyettranhSubtitle',
+        pattern: 'secret-stripes',
+        tabColor: '#FFE885',
+        sticker: '🔔',
+        badgeCount: pendingArtworks.length,
+      });
+    }
+
+    return baseFolders;
+  }, [
+    siteTitles,
+    characters.length,
+    uniqueArtistCount,
+    approvedArtworkCount,
+    characterNotes.length,
+    partners.length,
+    pendingArtworks.length,
+  ]);
+
+  const activeFolderMeta: Record<
+    FolderId,
+    { titleKey: keyof SiteTitles; title: string; tabColor: string; sticker: string }
+  > = {
+    characters: {
+      titleKey: 'folderCharactersHeader',
+      title: siteTitles.folderCharactersHeader,
+      tabColor: '#DDF1FA',
+      sticker: '🍎',
+    },
+    roleplay: {
+      titleKey: 'folderRoleplayHeader',
+      title: siteTitles.folderRoleplayHeader,
+      tabColor: '#FCF3C7',
+      sticker: '🍭',
+    },
+    hoano: {
+      titleKey: 'folderHoanoHeader',
+      title: siteTitles.folderHoanoHeader,
+      tabColor: '#E8F7B5',
+      sticker: '🎨',
+    },
+    khoanh: {
+      titleKey: 'folderKhoanhHeader',
+      title: siteTitles.folderKhoanhHeader,
+      tabColor: '#DCE4FF',
+      sticker: '🖼️',
+    },
+    idea: {
+      titleKey: 'folderIdeaHeader',
+      title: siteTitles.folderIdeaHeader,
+      tabColor: '#E8F5FC',
+      sticker: '💌',
+    },
+    notes: {
+      titleKey: 'folderNotesHeader',
+      title: siteTitles.folderNotesHeader,
+      tabColor: '#F6ECEC',
+      sticker: '📖',
+    },
+    partners: {
+      titleKey: 'folderPartnersHeader',
+      title: siteTitles.folderPartnersHeader,
+      tabColor: '#CBEAC7',
+      sticker: '🌿',
+    },
+    duyettranh: {
+      titleKey: 'folderDuyettranhHeader',
+      title: siteTitles.folderDuyettranhHeader,
+      tabColor: '#FFF2B2',
+      sticker: '🔔',
+    },
+    playlist: {
+      titleKey: 'folderPlaylistHeader',
+      title: siteTitles.folderPlaylistHeader,
+      tabColor: '#DDF1FA',
+      sticker: '🎵',
+    },
+  };
+
+  const activeBanner = CHIIKAWA_BANNERS[bannerIndex] || CHIIKAWA_BANNERS[0];
+
+  return (
+    <div className="min-h-screen w-full relative bg-blue-stripes-dots text-[#5C3A2E]">
+      {/* HTML5 audio element for direct preview playback */}
+      <audio
+        ref={audioRef}
+        onTimeUpdate={() => {
+          if (audioRef.current) {
+            setCurrentTime(audioRef.current.currentTime);
+            if (audioRef.current.duration && !isNaN(audioRef.current.duration)) {
+              setDuration(audioRef.current.duration);
+            }
+          }
+        }}
+        onLoadedMetadata={() => {
+          if (
+            audioRef.current &&
+            audioRef.current.duration &&
+            !isNaN(audioRef.current.duration)
+          ) {
+            setDuration(audioRef.current.duration);
+          }
+        }}
+        onEnded={handleNextSong}
+        onError={() => {
+          if (isPlaying && currentSong && audioRef.current?.getAttribute('src')) {
+            handleNextSong();
+          }
+        }}
+        preload="auto"
+      />
+
+      {/* Ambient Pastel Sparkles & Interactive Click Particles */}
+      <StarsBackground />
+      <ParticleBurst />
+
+      {/* VIEW 1: COVER SCREEN */}
+      {inCoverView ? (
+        <div className="relative z-10">
+          <CoverScreen
+            onOpenWeb={handleEnterAquarium}
+            titles={siteTitles}
+            isAdminLoggedIn={isAdminLoggedIn}
+            isEditMode={isEditMode}
+            onUpdateTitle={handleUpdateTitle}
+          />
+        </div>
+      ) : isKhoAnhOpen ? (
+        /* VIEW 2: DEDICATED FULL-PAGE ART GALLERY (KHO ẢNH) */
+        <div className="relative z-10 animate-fade-in">
+          <ArtGalleryView
+            onBack={() => {
+              setIsKhoAnhOpen(false);
+              setKhoAnhInitialUpload(false);
+              setOpeningFolder(null);
+              setIsClosingFolder(false);
+              setFolderGridVersion((v) => v + 1);
+            }}
+            artworks={artworks}
+            onAddArtwork={handleAddArtwork}
+            onApproveArtwork={handleApproveArtwork}
+            onDeleteArtwork={handleDeleteArtwork}
+            isAdminLoggedIn={isAdminLoggedIn}
+            characters={characters}
+            initialUploadOpen={khoAnhInitialUpload}
+            titles={siteTitles}
+            isEditMode={isEditMode}
+            onUpdateTitle={handleUpdateTitle}
+          />
+        </div>
+      ) : (
+        /* VIEW 3: LINELESS KAWAII PASTEL MINI DESKTOP WINDOW */
+        <div className="relative z-10 min-h-screen flex flex-col justify-between py-5 sm:py-8 px-3 sm:px-6 animate-fade-in">
+          <main className="w-full max-w-[1040px] mx-auto">
+            {/* MAIN LINELESS WINDOW SHELL */}
+            <div className="rounded-[30px] bg-[#FFFDF9] lineless-window overflow-hidden">
+              {/* ------------------------------------------------------------------ */}
+              {/* 1. CUTE LINELESS BROWSER TITLE BAR WITH 3 HEARTS TOP-RIGHT         */}
+              {/* ------------------------------------------------------------------ */}
+              <header className="px-4 sm:px-5 py-3 bg-[#DDF1FA] flex flex-wrap items-center justify-between gap-2">
+                {/* Left: Cover Return + Brand Title + Visitor Badge */}
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
+                  <button
+                    onClick={() => {
+                      exitedToCoverRef.current = true;
+                      setOpeningFolder(null);
+                      setIsClosingFolder(false);
+                      setActiveFolder(null);
+                      setInCoverView(true);
+                    }}
+                    title="Quay lại trang bìa"
+                    aria-label="Quay lại trang bìa"
+                    className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] flex items-center justify-center transition-colors cursor-pointer shrink-0 lineless-btn active:scale-95"
+                  >
+                    <ArrowLeft className="w-4 h-4 text-[#5C3A2E]" />
+                  </button>
+
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <button
+                      onClick={() => {
+                        setOpeningFolder(null);
+                        setIsClosingFolder(false);
+                        setActiveFolder(null);
+                        setFolderGridVersion((v) => v + 1);
+                      }}
+                      className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 font-display font-extrabold text-base sm:text-lg text-[#5C3A2E] tracking-tight cursor-pointer hover:opacity-85 truncate"
+                      title="Về màn hình chính các thư mục"
+                    >
+                      <Candy className="w-4 h-4 text-[#367ADF] shrink-0" />
+                      <span className="truncate">{siteTitles.headerBrandTitle}</span>
+                    </button>
+                    {isAdminLoggedIn && isEditMode && (
+                      <EditableTitle
+                        value={siteTitles.headerBrandTitle}
+                        onSave={(val) => handleUpdateTitle('headerBrandTitle', val)}
+                        isEditable={true}
+                        editLabel="tên thương hiệu Header"
+                        className="sr-only"
+                      />
+                    )}
+                  </div>
+
+                  <span className="hidden xs:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFFDF9]/95 shadow-[0_2px_8px_rgba(92,58,46,0.08)] text-[10px] font-display font-bold text-[#7A4B3A] tabular-nums whitespace-nowrap shrink-0">
+                    <Sparkles className="w-2.5 h-2.5 text-[#367ADF]" />
+                    <EditableTitle
+                      value={siteTitles.headerVisitorPrefix}
+                      onSave={(val) => handleUpdateTitle('headerVisitorPrefix', val)}
+                      isEditable={isAdminLoggedIn && isEditMode}
+                      editLabel="nhãn bộ đếm khách"
+                      className="inline"
+                    />
+                    <span>{visitorCount}</span>
+                  </span>
+                </div>
+
+                {/* Right: Sync Refresh + Edit Titles Toggle + Admin Button + 3 Lineless Heart Icons */}
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => void handlePullFromCloud(true)}
+                    title={getSyncStatusLabel(syncStatus)}
+                    aria-label="Đồng bộ / Tải lại dữ liệu mới nhất"
+                    className={`min-h-[44px] sm:min-h-0 px-3 sm:px-3 py-1.5 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer lineless-btn active:scale-95 whitespace-nowrap shrink-0 ${
+                      syncStatus.state === 'syncing'
+                        ? 'bg-[#FFE885] text-[#5C3A2E]'
+                        : syncStatus.state === 'offline'
+                        ? 'bg-[#FFF3CC] text-[#7A4B3A]'
+                        : 'bg-[#FFFDF9] hover:bg-[#E8F5FC] text-[#5C3A2E]'
+                    }`}
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 text-[#367ADF] ${
+                        syncStatus.state === 'syncing' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span className="hidden sm:inline">Đồng bộ</span>
+                  </button>
+
+                  {isAdminLoggedIn && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditMode((prev) => !prev)}
+                      title="Bật/tắt chế độ viết lại toàn bộ tiêu đề trực tiếp trên web"
+                      className={`min-h-[44px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer lineless-btn active:scale-95 whitespace-nowrap shrink-0 ${
+                        isEditMode
+                          ? 'bg-[#FFE885] text-[#5C3A2E]'
+                          : 'bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E]'
+                      }`}
+                    >
+                      <Type className="w-3.5 h-3.5" />
+                      <span>{isEditMode ? 'Sửa tiêu đề: BẬT' : 'Sửa tiêu đề: TẮT'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => openAdminAtTab(isAdminLoggedIn ? 'sync' : 'music')}
+                    aria-label={isAdminLoggedIn ? 'Mở Bảng Quản Trị Admin' : 'Đăng nhập Admin'}
+                    className={`min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer lineless-btn active:scale-95 whitespace-nowrap shrink-0 ${
+                      isAdminLoggedIn
+                        ? 'bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E]'
+                        : 'bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E]'
+                    }`}
+                  >
+                    {isAdminLoggedIn ? (
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isAdminLoggedIn ? 'Admin ✓' : 'Admin'}</span>
+                  </button>
+
+                  {/* 3 Cute Lineless Heart Window Icons Top-Right */}
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
+                      <Heart className="w-3.5 h-3.5 fill-[#8ECAE6] text-[#5BAAD2]" />
+                    </span>
+                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
+                      <Heart className="w-3.5 h-3.5 fill-[#FFE885] text-[#F5C542]" />
+                    </span>
+                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
+                      <Heart className="w-3.5 h-3.5 fill-[#A8E6CF] text-[#7CCFA8]" />
+                    </span>
+                  </div>
+                </div>
+              </header>
+
+              {/* ------------------------------------------------------------------ */}
+              {/* 2. CREAM & SKY-BLUE STAR INTERIOR                                  */}
+              {/* ------------------------------------------------------------------ */}
+              <div className="p-3.5 sm:p-6 bg-striped-stars space-y-4 sm:space-y-5">
+                {/* TOP STORE & MINI CANDY MUSIC HEADER */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
+                  {/* Left (~7 cols): Cute Aquarium Welcome Banner + Announcement + Connect Me */}
+                  <div className="lg:col-span-7 flex flex-col justify-between gap-2.5 sm:gap-3 p-3.5 sm:p-4 rounded-[26px] bg-[#FFFDF9]/95 lineless-card">
+                    <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-3.5">
+                      {/* Rotating 6-Image Chiikawa Positive Quote Banner (Lineless, dots hidden) */}
+                      <div className="w-full sm:w-56 shrink-0 flex flex-col items-center">
+                        <div className="w-full aspect-[16/9] sm:h-32 sm:aspect-auto rounded-2xl overflow-hidden bg-white shadow-[0_8px_20px_-4px_rgba(92,58,46,0.16)] flex items-center justify-center p-1">
+                          <img
+                            key={activeBanner.id}
+                            src={activeBanner.src}
+                            alt={activeBanner.alt}
+                            decoding="async"
+                            data-banner-id={activeBanner.id}
+                            className="w-full h-full object-contain object-center animate-banner-fade rounded-xl"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex-1 min-w-0 text-center sm:text-left space-y-1.5">
+                        <div className="space-y-0.5">
+                          <EditableTitle
+                            as="p"
+                            value={siteTitles.welcomeEyebrow}
+                            onSave={(val) => handleUpdateTitle('welcomeEyebrow', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="dòng giới thiệu nhỏ"
+                            className="text-[11px] font-display font-bold uppercase tracking-wider text-[#367ADF]"
+                          />
+                          <div>
+                            <EditableTitle
+                              as="h1"
+                              value={siteTitles.welcomeMainTitle}
+                              onSave={(val) => handleUpdateTitle('welcomeMainTitle', val)}
+                              isEditable={isAdminLoggedIn && isEditMode}
+                              editLabel="tiêu đề chính cửa tiệm"
+                              className="font-display font-extrabold text-xl sm:text-2xl text-[#5C3A2E] leading-tight"
+                            />
+                          </div>
+                          <div>
+                            <EditableTitle
+                              as="p"
+                              value={siteTitles.welcomeQuote}
+                              onSave={(val) => handleUpdateTitle('welcomeQuote', val)}
+                              isEditable={isAdminLoggedIn && isEditMode}
+                              editLabel="câu trích dẫn"
+                              className="text-xs font-handwriting font-semibold text-[#7A4B3A] italic"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Connect Me 4 Circular Pastel Buttons (Lineless) */}
+                        <div className="flex items-center justify-center sm:justify-start gap-2 pt-1 flex-wrap">
+                          <EditableTitle
+                            value={siteTitles.connectLabel}
+                            onSave={(val) => handleUpdateTitle('connectLabel', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="nhãn Connect"
+                            className="text-[10px] font-display font-bold uppercase tracking-wider text-[#7A4B3A] mr-0.5"
+                          />
+                          {(
+                            [
+                              {
+                                key: 'facebook' as const,
+                                label: 'Facebook',
+                                url: connectLinks.facebook,
+                                bg: 'bg-[#CFE4FF] hover:bg-[#B2D3FF]',
+                                icon: (
+                                  <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                                    <path d="M13.5 22v-8.5h2.8l.4-3.3h-3.2V8.1c0-.9.3-1.6 1.6-1.6h1.7V3.6c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.3v3.3h2.8V22h3.4z" />
+                                  </svg>
+                                ),
+                              },
+                              {
+                                key: 'discord' as const,
+                                label: 'Discord',
+                                url: connectLinks.discord,
+                                bg: 'bg-[#E5D4FF] hover:bg-[#D5B3FF]',
+                                icon: (
+                                  <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                                    <path d="M20.3 4.4A19.7 19.7 0 0 0 15.4 3l-.6 1.2a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9.1-.2 13.7.2 18.2a19.8 19.8 0 0 0 6 3l.8-1.3a13 13 0 0 1-2-.9l.5-.4a14 14 0 0 0 13 0l.5.4a13 13 0 0 1-2 .9l.8 1.3a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.8-3.5-13.8zM8.5 15.1c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2z" />
+                                  </svg>
+                                ),
+                              },
+                              {
+                                key: 'forms' as const,
+                                label: 'Forms',
+                                url: connectLinks.forms,
+                                bg: 'bg-[#C7F2DF] hover:bg-[#A8E6CF]',
+                                icon: <FileText className="w-4 h-4" />,
+                              },
+                              {
+                                key: 'ngl' as const,
+                                label: 'NGL',
+                                url: connectLinks.ngl,
+                                bg: 'bg-[#FFD1E6] hover:bg-[#FFB6D9]',
+                                icon: <HelpCircle className="w-4 h-4" />,
+                              },
+                            ] as const
+                          ).map((item) =>
+                            item.url && item.url.trim() ? (
+                              <a
+                                key={item.key}
+                                href={item.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={item.label}
+                                aria-label={item.label}
+                                className={`w-10 h-10 sm:w-8 sm:h-8 rounded-full text-[#5C3A2E] flex items-center justify-center transition-transform hover:scale-110 lineless-btn ${item.bg}`}
+                              >
+                                {item.icon}
+                              </a>
+                            ) : (
+                              <button
+                                key={item.key}
+                                type="button"
+                                onClick={() => {
+                                  if (isAdminLoggedIn) {
+                                    openAdminAtTab('connect');
+                                  } else {
+                                    setConnectNotice(
+                                      `Liên kết ${item.label} chưa được Admin gắn URL.`
+                                    );
+                                    setTimeout(() => setConnectNotice(null), 2600);
+                                  }
+                                }}
+                                title={`${item.label} (Chưa gắn link)`}
+                                aria-label={`${item.label} (Chưa gắn link)`}
+                                className={`w-10 h-10 sm:w-8 sm:h-8 rounded-full text-[#5C3A2E] flex items-center justify-center transition-transform hover:scale-110 lineless-btn cursor-pointer ${item.bg}`}
+                              >
+                                {item.icon}
+                              </button>
+                            )
+                          )}
+                          {isAdminLoggedIn && (
+                            <button
+                              onClick={() => openAdminAtTab('connect')}
+                              className="text-[11px] font-display font-bold text-[#D1477A] underline cursor-pointer ml-1"
+                            >
+                              Sửa link
+                            </button>
+                          )}
+                        </div>
+                        {connectNotice && (
+                          <p className="text-[11px] font-handwriting font-semibold text-[#D1477A]">
+                            {connectNotice}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Scrolling Marquee Announcement Bar (Lineless soft buttercream tint) */}
+                    <div className="rounded-2xl bg-[#FFF6CC] px-3.5 py-2 flex items-center gap-2 shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)]">
+                      <span className="flex items-center gap-1 text-[10px] font-display font-bold uppercase tracking-wider text-[#5C3A2E] shrink-0">
+                        <Megaphone className="w-3.5 h-3.5 text-[#367ADF]" />
+                        <EditableTitle
+                          value={siteTitles.announcementLabel}
+                          onSave={(val) => handleUpdateTitle('announcementLabel', val)}
+                          isEditable={isAdminLoggedIn && isEditMode}
+                          editLabel="nhãn Thông Báo"
+                          className="inline"
+                        />
+                      </span>
+
+                      {isEditingNotice ? (
+                        <form onSubmit={handleSaveNotice} className="flex-1 flex items-center gap-1">
+                          <input
+                            type="text"
+                            value={noticeDraft}
+                            onChange={(e) => setNoticeDraft(e.target.value)}
+                            className="flex-1 min-w-0 px-2.5 py-1 rounded-xl text-xs font-body outline-none bg-[#FFFDF9] focus:ring-2 focus:ring-[#8ECAE6]"
+                            autoFocus
+                          />
+                          <button
+                            type="submit"
+                            className="p-1.5 rounded-xl bg-[#A8E6CF] lineless-btn cursor-pointer"
+                            title="Lưu"
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNoticeDraft(announcement);
+                              setIsEditingNotice(false);
+                            }}
+                            className="p-1.5 rounded-xl bg-[#DDF1FA] lineless-btn cursor-pointer"
+                            title="Hủy"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex-1 overflow-hidden relative h-4 flex items-center">
+                          <div className="animate-marquee text-xs font-handwriting font-semibold text-[#5C3A2E]">
+                            {announcement}
+                          </div>
+                        </div>
+                      )}
+
+                      {isAdminLoggedIn && !isEditingNotice && (
+                        <button
+                          onClick={() => {
+                            setNoticeDraft(announcement);
+                            setIsEditingNotice(true);
+                          }}
+                          title="Admin: Chỉnh sửa thông báo"
+                          className="p-1 rounded-xl hover:bg-[#FFE885] cursor-pointer shrink-0"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right (~5 cols): Mini Lineless Sky-Pastel Music Player */}
+                  <div className="lg:col-span-5 flex flex-col justify-between gap-2.5 p-4 rounded-[26px] bg-[#E8F5FC]/95 lineless-card">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-display font-bold uppercase tracking-wider text-[#367ADF] flex items-center gap-1">
+                          <Music className="w-3 h-3 shrink-0" />
+                          <EditableTitle
+                            value={siteTitles.musicPlayerLabel}
+                            onSave={(val) => handleUpdateTitle('musicPlayerLabel', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="tiêu đề Máy Phát Nhạc"
+                            renderDisplay={(val) => formatCountText(val, webMusic.length)}
+                            className="inline"
+                          />
+                        </span>
+                        <h2 className="font-display font-extrabold text-base text-[#5C3A2E] truncate">
+                          {currentSong ? currentSong.title : 'Chưa chọn bài hát'}
+                        </h2>
+                        <p className="text-xs font-handwriting font-semibold text-[#7A4B3A] truncate">
+                          {currentSong?.artist ? `♪ ${currentSong.artist}` : '30s Audio Preview'}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={() => setIsPlaylistModalOpen(true)}
+                        title="Mở toàn bộ Kho Nhạc"
+                        className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn active:scale-95 shrink-0"
+                      >
+                        <ListMusic className="w-3.5 h-3.5" />
+                        <span>Kho Nhạc</span>
+                      </button>
+                    </div>
+
+                    {/* Scrubber Bar (GPU scaleX transform instead of layout width) */}
+                    <div className="space-y-1">
+                      <div
+                        onClick={handleProgressBarClick}
+                        role="slider"
+                        aria-label="Thanh tiến trình bài hát"
+                        aria-valuenow={currentTime}
+                        aria-valuemin={0}
+                        aria-valuemax={duration || 30}
+                        className="w-full h-3 sm:h-2.5 rounded-full overflow-hidden cursor-pointer bg-[#FFFDF9] shadow-[inset_0_1px_3px_rgba(92,58,46,0.12)]"
+                      >
+                        <div
+                          className="w-full h-full origin-left transition-transform duration-150 bg-[#5BB3E8] rounded-full"
+                          style={{ transform: `scaleX(${progressPercent / 100})` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#7A4B3A]">
+                        <span>
+                          {formatTime(currentTime)} / {formatTime(duration || 30)}
+                        </span>
+                        {currentSong?.url && (
+                          <a
+                            href={currentSong.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-display text-[#5C3A2E] hover:text-[#367ADF] hover:underline"
+                          >
+                            <span>Spotify</span>
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {playerNotice && (
+                      <p className="text-[11px] font-handwriting font-semibold text-[#367ADF]">
+                        {playerNotice}
+                      </p>
+                    )}
+
+                    {/* Lineless Toy Controls */}
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={handlePrevSong}
+                          aria-label="Bài trước"
+                          className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] hover:bg-[#FFF2B2] flex items-center justify-center cursor-pointer lineless-btn active:scale-95 transition-transform"
+                        >
+                          <SkipBack className="w-4 h-4 fill-current" />
+                        </button>
+                        <button
+                          onClick={handleTogglePlay}
+                          aria-label={isPlaying ? 'Tạm dừng' : 'Phát nhạc'}
+                          className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-[#9EC5FE] hover:bg-[#7FB3FE] flex items-center justify-center cursor-pointer lineless-btn active:scale-95 transition-transform"
+                        >
+                          {isPlaying ? (
+                            <Pause className="w-4 h-4 fill-current" />
+                          ) : (
+                            <Play className="w-4 h-4 fill-current ml-0.5" />
+                          )}
+                        </button>
+                        <button
+                          onClick={handleNextSong}
+                          aria-label="Bài tiếp theo"
+                          className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] hover:bg-[#FFF2B2] flex items-center justify-center cursor-pointer lineless-btn active:scale-95 transition-transform"
+                        >
+                          <SkipForward className="w-4 h-4 fill-current" />
+                        </button>
+                        <button
+                          onClick={handleShuffle}
+                          title="Phát ngẫu nhiên"
+                          aria-label="Phát ngẫu nhiên"
+                          className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-[#C7F2DF] hover:bg-[#A8E6CF] flex items-center justify-center cursor-pointer lineless-btn active:scale-95 transition-transform"
+                        >
+                          <Shuffle className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <button
+                        onClick={() => handleOpenFolder('playlist')}
+                        className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[11px] font-display font-bold cursor-pointer lineless-btn active:scale-95 transition-colors"
+                      >
+                        Danh sách
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ---------------------------------------------------------------- */}
+                {/* 3. FOLDER DESKTOP GRID OR EXPANDED OPENED FOLDER                 */}
+                {/* ---------------------------------------------------------------- */}
+                {activeFolder === null ? (
+                  /* DESKTOP FOLDER GRID (Clean opaque cream cushion over sky-star wallpaper for glitch-free mobile repaint) */
+                  <section
+                    key={`folder-grid-${folderGridVersion}`}
+                    id="folder-grid-section"
+                    ref={folderSectionRef}
+                    aria-label="Các thư mục chính của tiệm cá"
+                    className="rounded-[28px] bg-[#FFFDF9]/92 p-4 sm:p-6 lineless-card"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4">
+                      <div>
+                        <EditableTitle
+                          as="h2"
+                          value={siteTitles.folderGridTitle}
+                          onSave={(val) => handleUpdateTitle('folderGridTitle', val)}
+                          isEditable={isAdminLoggedIn && isEditMode}
+                          editLabel="tiêu đề lưới Thư Mục"
+                          className="font-display font-extrabold text-lg sm:text-xl text-[#5C3A2E]"
+                        />
+                        <div>
+                          <EditableTitle
+                            as="p"
+                            value={siteTitles.folderGridSubtitle}
+                            onSave={(val) => handleUpdateTitle('folderGridSubtitle', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="mô tả lưới Thư Mục"
+                            className="text-xs font-handwriting font-semibold text-[#7A4B3A]"
+                          />
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-display font-bold text-[#5C3A2E] bg-[#E8F5FC] px-3.5 py-1.5 rounded-full shadow-[0_2px_8px_rgba(92,58,46,0.08)] self-start sm:self-auto">
+                        <EditableTitle
+                          value={siteTitles.folderGridCountTemplate}
+                          onSave={(val) => handleUpdateTitle('folderGridCountTemplate', val)}
+                          isEditable={isAdminLoggedIn && isEditMode}
+                          editLabel="nhãn số lượng tệp"
+                          renderDisplay={(val) => formatCountText(val, folderItems.length)}
+                          className="inline"
+                        />
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 justify-items-center">
+                      {folderItems.map((folder) => (
+                        <KawaiiFolderIcon
+                          key={folder.id}
+                          title={folder.title}
+                          subtitle={folder.subtitle}
+                          rawTitle={folder.rawTitle}
+                          rawSubtitle={folder.rawSubtitle}
+                          pattern={folder.pattern}
+                          tabColor={folder.tabColor}
+                          sticker={folder.sticker}
+                          badgeCount={folder.badgeCount}
+                          isOpening={openingFolder === folder.id}
+                          onClick={() => handleOpenFolder(folder.id)}
+                          isEditMode={isAdminLoggedIn && isEditMode}
+                          onSaveTitle={(next) => handleUpdateTitle(folder.titleKey, next)}
+                          onSaveSubtitle={(next) => handleUpdateTitle(folder.subtitleKey, next)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ) : (
+                  /* OPENED FOLDER PANEL WITH ZOOM-IN / ZOOM-OUT TRANSITION + BACK ARROW */
+                  <section
+                    className={`rounded-[28px] bg-[#FFFDF9] lineless-window overflow-hidden ${
+                      isClosingFolder ? 'animate-folder-collapse' : 'animate-folder-expand'
+                    }`}
+                  >
+                    {/* Folder Tab Top Bar with Prominent Back Arrow */}
+                    <div
+                      className="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
+                      style={{ backgroundColor: activeFolderMeta[activeFolder].tabColor }}
+                    >
+                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                        <button
+                          onClick={handleCloseFolder}
+                          aria-label="Quay lại danh sách thư mục"
+                          className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn active:scale-95 transition-colors shrink-0"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                          <span>Quay lại</span>
+                        </button>
+
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span className="text-xl shrink-0">
+                            {activeFolderMeta[activeFolder].sticker}
+                          </span>
+                          <EditableTitle
+                            as="h2"
+                            value={activeFolderMeta[activeFolder].title}
+                            onSave={(val) =>
+                              handleUpdateTitle(activeFolderMeta[activeFolder].titleKey, val)
+                            }
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="tiêu đề thanh thư mục đang mở"
+                            className="font-display font-extrabold text-sm sm:text-xl text-[#5C3A2E] leading-snug break-words"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Quick Pill to jump back to Hồ cá */}
+                      {activeFolder !== 'characters' && (
+                        <button
+                          onClick={() => handleOpenFolder('characters')}
+                          className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#DDF1FA] text-xs font-display font-bold text-[#5C3A2E] cursor-pointer lineless-btn active:scale-95 shrink-0"
+                        >
+                          🐟 Hồ cá
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Folder Content Area */}
+                    <div className="p-4 sm:p-6 bg-striped-stars">
+                      {activeFolder === 'characters' && (
+                        <CharacterList
+                          characters={characters}
+                          favoriteIds={favoriteIds}
+                          defaultTags={defaultTags}
+                          onSelectCharacter={(char) => {
+                            setSelectedChar(char);
+                            setIsCharDetailOpen(true);
+                          }}
+                          onToggleFavorite={handleToggleFavorite}
+                          onOpenAddChar={() => setIsAddCharModalOpen(true)}
+                          onDeleteChar={(id, e) => {
+                            e.stopPropagation();
+                            handleDeleteCharacter(id);
+                          }}
+                          onUpdateDefaultTags={handleUpdateDefaultTags}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'roleplay' && (
+                        <InlineRoleplayPanel
+                          characters={characters}
+                          scenarios={roleplayScenarios}
+                          onOpenStoryDetail={(char) => {
+                            setStoryReadingChar(char);
+                            setIsStoryReaderOpen(true);
+                          }}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          onAddScenario={handleAddScenario}
+                          onDeleteScenario={handleDeleteScenario}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'hoano' && (
+                        <InlineHoaNoPanel
+                          characters={characters}
+                          artworks={artworks}
+                          onSubmitArtwork={handleAddArtwork}
+                          onGoToKhoAnh={() => handleOpenFolder('khoanh')}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          onGoToReview={() => handleOpenFolder('duyettranh')}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'khoanh' && (
+                        <InlineGalleryPanel
+                          artworks={artworks}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          onDeleteArtwork={handleDeleteArtwork}
+                          onGoToHoaNo={() => handleOpenFolder('hoano')}
+                          onOpenFullGallery={(openUpload) => handleOpenFullKhoAnh(openUpload)}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'idea' && (
+                        <InlineIdeaPanel
+                          onSubmitIdea={handleSubmitIdea}
+                          titles={siteTitles}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'notes' && (
+                        <SthAboutCharPanel
+                          characters={characters}
+                          notes={characterNotes}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          onAddNote={handleAddNote}
+                          onUpdateNote={handleUpdateNote}
+                          onDeleteNote={handleDeleteNote}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'partners' && (
+                        <PartnersPanel
+                          partners={partners}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          onUpdatePartner={handleUpdatePartner}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'duyettranh' && (
+                        <InlineReviewArtPanel
+                          artworks={artworks}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          onApproveArtwork={handleApproveArtwork}
+                          onDeleteArtwork={handleDeleteArtwork}
+                          onOpenAdmin={() => openAdminAtTab('review')}
+                          onGoToKhoAnh={() => handleOpenFolder('khoanh')}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+
+                      {activeFolder === 'playlist' && (
+                        <InlinePlaylistPanel
+                          playlists={playlists}
+                          webMusic={webMusic}
+                          currentSongIndex={currentSongIndex}
+                          isPlaying={isPlaying}
+                          onSelectSong={handleSelectSong}
+                          isAdminLoggedIn={isAdminLoggedIn}
+                          onOpenAddMusic={() => setIsAddMusicModalOpen(true)}
+                          onDeleteSong={handleDeleteSong}
+                          onExpandModal={() => setIsPlaylistModalOpen(true)}
+                          titles={siteTitles}
+                          isEditMode={isEditMode}
+                          onUpdateTitle={handleUpdateTitle}
+                        />
+                      )}
+                    </div>
+                  </section>
+                )}
+              </div>
+            </div>
+          </main>
+
+          {/* Clean Lineless Pastel Footer */}
+          <footer className="mt-6 text-center text-xs font-body">
+            <div className="inline-block px-5 py-2 rounded-2xl bg-[#FFFDF9]/95 font-display font-bold text-[#5C3A2E] lineless-card">
+              <EditableTitle
+                as="p"
+                value={siteTitles.footerText}
+                onSave={(val) => handleUpdateTitle('footerText', val)}
+                isEditable={isAdminLoggedIn && isEditMode}
+                editLabel="chân trang Footer"
+                className="font-display font-bold text-[#5C3A2E]"
+              />
+            </div>
+          </footer>
+
+          {/* ALL PRESERVED MODALS */}
+          {selectedChar && (
+            <CharacterDetailModal
+              character={selectedChar}
+              isOpen={isCharDetailOpen}
+              onClose={() => {
+                setIsCharDetailOpen(false);
+                setSelectedChar(null);
+              }}
+              onOpenStory={() => {
+                setStoryReadingChar(selectedChar);
+                setIsStoryReaderOpen(true);
+              }}
+              onLike={handleLikeCharacter}
+              isFavorite={favoriteIds.includes(selectedChar.id)}
+              onToggleFavorite={(id) => handleToggleFavorite(id)}
+              onAddComment={handleAddComment}
+            />
+          )}
+
+          <StoryReaderModal
+            character={storyReadingChar}
+            isOpen={isStoryReaderOpen}
+            onClose={() => {
+              setIsStoryReaderOpen(false);
+              setStoryReadingChar(null);
+            }}
+          />
+
+          <PlaylistModal
+            isOpen={isPlaylistModalOpen}
+            onClose={() => setIsPlaylistModalOpen(false)}
+            playlists={playlists}
+            webMusic={webMusic}
+            currentSongIndex={currentSongIndex}
+            isPlaying={isPlaying}
+            currentTime={currentTime}
+            duration={duration}
+            onTogglePlay={handleTogglePlay}
+            onSelectSong={handleSelectSong}
+            onNextSong={handleNextSong}
+            onPrevSong={handlePrevSong}
+            onSeek={handleSeek}
+            onOpenAdminPlaylist={() => setIsAddMusicModalOpen(true)}
+            onDeleteSong={handleDeleteSong}
+            isAdminLoggedIn={isAdminLoggedIn}
+          />
+
+          <RandomRoleplayModal
+            characters={characters}
+            isOpen={isRandomRoleplayOpen}
+            onClose={() => setIsRandomRoleplayOpen(false)}
+            onOpenStoryDetail={(char) => {
+              setStoryReadingChar(char);
+              setIsStoryReaderOpen(true);
+            }}
+            isAdminLoggedIn={isAdminLoggedIn}
+            onOpenAddChar={() => setIsAddCharModalOpen(true)}
+          />
+
+          <IdeaModal
+            isOpen={isIdeaModalOpen}
+            onClose={() => setIsIdeaModalOpen(false)}
+            onSubmitIdea={handleSubmitIdea}
+          />
+
+          <AddCharacterModal
+            isOpen={isAddCharModalOpen}
+            onClose={() => setIsAddCharModalOpen(false)}
+            onSave={handleAddCharacter}
+            defaultTags={defaultTags}
+          />
+
+          <AddMusicModal
+            isOpen={isAddMusicModalOpen}
+            onClose={() => setIsAddMusicModalOpen(false)}
+            onSave={handleAddWebMusic}
+          />
+
+          <AdminModal
+            isOpen={isAdminModalOpen}
+            onClose={() => setIsAdminModalOpen(false)}
+            initialTab={adminInitialTab}
+            isAdminLoggedIn={isAdminLoggedIn}
+            onLoginSuccess={() => {
+              setIsAdminLoggedIn(true);
+              setIsEditMode(true);
+              void handlePullFromCloud(false);
+            }}
+            onLogout={handleAdminLogout}
+            webMusic={webMusic}
+            currentSongIndex={currentSongIndex}
+            onSelectSong={handleSelectSong}
+            onOpenAddMusic={() => setIsAddMusicModalOpen(true)}
+            onDeleteSong={handleDeleteSong}
+            characters={characters}
+            defaultTags={defaultTags}
+            onUpdateDefaultTags={handleUpdateDefaultTags}
+            onOpenAddCharacter={() => setIsAddCharModalOpen(true)}
+            onDeleteCharacter={handleDeleteCharacter}
+            scenarios={roleplayScenarios}
+            onAddScenario={handleAddScenario}
+            onDeleteScenario={handleDeleteScenario}
+            characterNotes={characterNotes}
+            onAddNote={handleAddNote}
+            onUpdateNote={handleUpdateNote}
+            onDeleteNote={handleDeleteNote}
+            partners={partners}
+            onUpdatePartner={handleUpdatePartner}
+            artworks={artworks}
+            onApproveArtwork={handleApproveArtwork}
+            onDeleteArtwork={handleDeleteArtwork}
+            connectLinks={connectLinks}
+            onUpdateConnectLinks={handleUpdateConnectLinks}
+            submittedIdeas={submittedIdeas}
+            siteTitles={siteTitles}
+            onUpdateSiteTitles={handleUpdateSiteTitles}
+            onResetSiteTitles={handleResetSiteTitles}
+            syncStatus={syncStatus}
+            customSyncEndpoint={customSyncEndpoint}
+            onUpdateSyncEndpoint={handleUpdateSyncEndpoint}
+            onPullFromCloud={() => handlePullFromCloud(true)}
+            onPushToCloud={handlePushToCloud}
+            onSaveAndSync={handleSaveAndSyncNow}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onRestoreDefaultPlaylist={handleRestoreDefaultPlaylist}
+            firebaseUserEmail={firebaseUser?.email ?? null}
+            isFirebaseAdmin={isFirebaseAdmin}
+            onFirebaseSignIn={handleFirebaseSignIn}
+            onFirebaseSignOut={handleFirebaseSignOut}
+            firebaseAuthError={firebaseAuthError}
+          />
+        </div>
+      )}
+
+      {/* Floating PLAY MUSIC button when browser autoplay policy blocks audio */}
+      {isAutoplayBlocked && (
+        <div className="fixed bottom-5 right-5 z-50">
+          <button
+            onClick={() => {
+              if (audioRef.current) {
+                audioRef.current
+                  .play()
+                  .then(() => {
+                    setIsAutoplayBlocked(false);
+                    setIsPlaying(true);
+                  })
+                  .catch(() => {});
+              }
+            }}
+            className="px-4 py-2.5 rounded-2xl text-xs font-display font-bold lineless-btn flex items-center gap-2 cursor-pointer bg-[#9EC5FE] hover:bg-[#82B4FC] text-[#5C3A2E]"
+            title="Trình duyệt đang chặn tự phát âm thanh. Nhấn để bắt đầu nghe nhạc"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>PLAY MUSIC 🎵</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
