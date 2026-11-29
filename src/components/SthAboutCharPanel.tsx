@@ -392,19 +392,12 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
 
           <div>
             <label className="block text-xs font-body font-bold text-[#5C3A2E] mb-1">
-              Ảnh đính kèm (Tùy chọn)
+              Ảnh đính kèm (Tùy chọn · Chỉ nhận tệp ảnh tải lên)
             </label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={formImageUrl.startsWith('data:image/') ? '' : formImageUrl}
-                onChange={(e) => setFormImageUrl(e.target.value)}
-                placeholder="https://... (Dán link ảnh hoặc tải file bên cạnh)"
-                className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#FF9EC7]"
-              />
-              <label className="px-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-xs font-display font-bold text-[#5C3A2E] flex items-center justify-center gap-1.5 cursor-pointer lineless-btn shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="px-4 py-2.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-xs font-display font-bold text-[#5C3A2E] flex items-center justify-center gap-1.5 cursor-pointer lineless-btn shrink-0">
                 <Upload className="w-3.5 h-3.5" />
-                <span>Tải ảnh</span>
+                <span>{formImageUrl ? 'Thay ảnh khác' : 'Chọn tệp ảnh từ máy'}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -412,6 +405,11 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
                   className="hidden"
                 />
               </label>
+              {formImageUrl && (
+                <span className="text-[11px] font-handwriting font-semibold text-[#2D8A68]">
+                  Đã đính kèm ảnh từ thiết bị
+                </span>
+              )}
             </div>
             {formImageUrl && (
               <div className="mt-2 relative w-full max-w-xs rounded-2xl overflow-hidden bg-[#FFFDF9] p-1.5 shadow-xs">
@@ -420,7 +418,6 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
                   alt="Xem trước ảnh đính kèm"
                   loading="lazy"
                   decoding="async"
-                  referrerPolicy="no-referrer"
                   className="w-full max-h-36 object-contain rounded-xl"
                 />
                 <button

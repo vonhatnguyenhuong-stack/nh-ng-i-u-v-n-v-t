@@ -579,7 +579,7 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/*"
                   onChange={handleImageChange}
                   className="w-full text-xs font-body file:mr-4 file:py-2 file:px-4 file:rounded-2xl file:border-0 file:bg-[#A8E6CF] file:text-[#5C3A2E] file:font-display file:font-bold cursor-pointer"
                 />

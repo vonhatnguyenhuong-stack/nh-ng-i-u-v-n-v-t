@@ -63,13 +63,13 @@ test('validateCharacterInput validates name and optional GG AI / story links', (
   );
 });
 
-test('validateArtworkInput checks fields and data URL or http/https links and passcode', () => {
+test('validateArtworkInput requires uploaded image file/local path and rejects external image URLs', () => {
   assert.equal(validateArtworkInput('', 'Artist', 'data:image/png;base64,...').valid, false);
   assert.equal(validateArtworkInput('Char', '', 'data:image/png;base64,...').valid, false);
   assert.equal(validateArtworkInput('Char', 'Artist', 'not-a-data-url').valid, false);
   assert.equal(validateArtworkInput('Char', 'Artist', 'data:image/jpeg;base64,abc').valid, true);
-  assert.equal(validateArtworkInput('Char', 'Artist', 'https://example.com/art.png', 'pin1').valid, true);
-  assert.equal(validateArtworkInput('Char', 'Artist', 'http://example.com/art.jpg', 'pin2').valid, true);
+  assert.equal(validateArtworkInput('Char', 'Artist', 'https://example.com/art.png', 'pin1').valid, false);
+  assert.equal(validateArtworkInput('Char', 'Artist', 'http://example.com/art.jpg', 'pin2').valid, false);
   assert.equal(validateArtworkInput('Char', 'Artist', 'data:image/jpeg;base64,abc', '').valid, false);
   assert.equal(validateArtworkInput('Char', 'Artist', 'data:image/jpeg;base64,abc', 'pass123').valid, true);
 });
@@ -214,7 +214,7 @@ test('calculatePrevSongIndex and formatTime behave correctly', async () => {
   assert.equal(formatTime(75), '1:15');
 });
 
-test('validateCharacterNoteInput validates characterName, title, content, and optional imageUrl', async () => {
+test('validateCharacterNoteInput rejects external image URLs and accepts uploaded data URLs', async () => {
   const { validateCharacterNoteInput } = await import('./logic');
   assert.equal(validateCharacterNoteInput('', 'Lore title', 'Content').valid, false);
   assert.equal(validateCharacterNoteInput('Sirius', '  ', 'Content').valid, false);
@@ -222,7 +222,7 @@ test('validateCharacterNoteInput validates characterName, title, content, and op
   assert.equal(validateCharacterNoteInput('Sirius', 'Lore title', 'Interesting fact').valid, true);
   assert.equal(
     validateCharacterNoteInput('Sirius', 'Lore title', 'Interesting fact', 'https://example.com/a.png').valid,
-    true
+    false
   );
   assert.equal(
     validateCharacterNoteInput('Sirius', 'Lore title', 'Interesting fact', 'data:image/png;base64,abc').valid,
@@ -234,16 +234,20 @@ test('validateCharacterNoteInput validates characterName, title, content, and op
   );
 });
 
-test('validatePartnerProfile and normalizePartnersList enforce valid URLs and 3 defaults', async () => {
+test('validatePartnerProfile rejects external avatar URLs and accepts uploaded data URLs plus 3 defaults', async () => {
   const { validatePartnerProfile, normalizePartnersList, DEFAULT_PARTNERS } = await import('./logic');
   assert.equal(validatePartnerProfile('').valid, false);
   assert.equal(validatePartnerProfile('Alice', 'bad-url').valid, false);
+  assert.equal(
+    validatePartnerProfile('Alice', 'https://example.com/avatar.png', 'https://facebook.com/alice').valid,
+    false
+  );
   assert.equal(validatePartnerProfile('Alice', '', 'fb.com/alice').valid, false);
   assert.equal(validatePartnerProfile('Alice', '', 'https://facebook.com/alice', 'bad-discord').valid, false);
   assert.equal(
     validatePartnerProfile(
       'Alice',
-      'https://example.com/avatar.png',
+      'data:image/png;base64,abc',
       'https://facebook.com/alice',
       'https://discord.gg/alice'
     ).valid,
@@ -420,5 +424,133 @@ test('getDirectAudioUrl ignores Spotify links and accepts direct previews/audio 
     'https://example.com/song.mp3'
   );
 });
+
+test('validateIdeaLetterContent validates non-empty idea content and max length', async () => {
+  const { validateIdeaLetterContent } = await import('./logic');
+  assert.equal(validateIdeaLetterContent('').valid, false);
+  assert.equal(validateIdeaLetterContent('   \n  ').valid, false);
+  assert.equal(validateIdeaLetterContent('a'.repeat(5001)).valid, false);
+  assert.equal(validateIdeaLetterContent('Thêm một chú cá mây trắng nhé!').valid, true);
+});
+
+test('deriveIdeaTitle extracts clean first-line title from letter content', async () => {
+  const { deriveIdeaTitle } = await import('./logic');
+  assert.equal(deriveIdeaTitle('   '), 'Idea');
+  assert.equal(deriveIdeaTitle('Ý tưởng mới\nDòng hai'), 'Ý tưởng mới');
+  const longLine = 'A'.repeat(70);
+  const derived = deriveIdeaTitle(longLine);
+  assert.equal(derived.length, 60);
+  assert.ok(derived.endsWith('...'));
+});
+
+test('mergeIdeasLists deduplicates by id and sorts newest first', async () => {
+  const { mergeIdeasLists } = await import('./logic');
+  const merged = mergeIdeasLists(
+    [
+      { id: 'idea_2', createdAt: 200, title: 'New', content: 'C2' },
+      { id: 'idea_1', createdAt: 100, title: 'Updated', content: 'C1b' },
+    ],
+    [
+      { id: 'idea_1', createdAt: 100, title: 'Old', content: 'C1a' },
+      { id: 'idea_3', createdAt: 300, title: 'Newest', content: 'C3' },
+    ]
+  );
+  assert.deepEqual(
+    merged.map((i) => ({ id: i.id, title: i.title })),
+    [
+      { id: 'idea_3', title: 'Newest' },
+      { id: 'idea_2', title: 'New' },
+      { id: 'idea_1', title: 'Updated' },
+    ]
+  );
+});
+
+test('sortCharactersByLikes and splitLeaderboardPodium rank top 3 and rest smoothly', async () => {
+  const { sortCharactersByLikes, splitLeaderboardPodium } = await import('./logic');
+  const chars = [
+    { id: 'c1', name: 'Mochi', tags: [], story: '', likes: 4, comments: [], createdAt: 1 },
+    { id: 'c2', name: 'Seally', tags: [], story: '', likes: 19, comments: [], createdAt: 2 },
+    { id: 'c3', name: 'Nori', tags: [], story: '', likes: 12, comments: [], createdAt: 3 },
+    { id: 'c4', name: 'Boba', tags: [], story: '', likes: 12, comments: [], createdAt: 4 },
+    { id: 'c5', name: 'Yuzu', tags: [], story: '', likes: 1, comments: [], createdAt: 5 },
+  ];
+
+  const sorted = sortCharactersByLikes(chars);
+  assert.deepEqual(
+    sorted.map((c) => c.id),
+    ['c2', 'c4', 'c3', 'c1', 'c5']
+  );
+
+  const { top3, rest } = splitLeaderboardPodium(chars);
+  assert.equal(top3.length, 3);
+  assert.deepEqual(top3.map((c) => c.id), ['c2', 'c4', 'c3']);
+  assert.deepEqual(rest.map((c) => c.id), ['c1', 'c5']);
+});
+
+test('incrementIdeaLikes, validateAdminIdeaComment, and appendAdminCommentToIdea handle idea interactions', async () => {
+  const { incrementIdeaLikes, validateAdminIdeaComment, appendAdminCommentToIdea } = await import('./logic');
+  const baseIdea = {
+    id: 'idea_10',
+    title: 'Thêm cá sao',
+    content: 'Thêm cá sao lấp lánh đi ạ',
+    author: 'Khách',
+    createdAt: 1000,
+  };
+
+  const likedOnce = incrementIdeaLikes(baseIdea);
+  assert.equal(likedOnce.likes, 1);
+  assert.equal(incrementIdeaLikes(likedOnce).likes, 2);
+
+  assert.equal(validateAdminIdeaComment('').valid, false);
+  assert.equal(validateAdminIdeaComment('   ').valid, false);
+  assert.equal(validateAdminIdeaComment('x'.repeat(2001)).valid, false);
+  assert.equal(validateAdminIdeaComment('Cảm ơn bạn, mình sẽ vẽ sớm!').valid, true);
+
+  const commented = appendAdminCommentToIdea(likedOnce, 'Chủ Web', 'Cảm ơn bạn, mình sẽ vẽ sớm!', 2000);
+  assert.equal(commented.adminComments?.length, 1);
+  assert.equal(commented.adminComments?.[0].author, 'Chủ Web');
+  assert.equal(commented.adminComments?.[0].content, 'Cảm ơn bạn, mình sẽ vẽ sớm!');
+  assert.equal(commented.adminComments?.[0].createdAt, 2000);
+});
+
+test('1-like-per-person toggle helpers prevent duplicate likes and clamp non-negative counts', async () => {
+  const {
+    toggleSingleLikeId,
+    applyCharacterLikeDelta,
+    applyIdeaLikeDelta,
+    reconcileVisitorVote,
+  } = await import('./logic');
+
+  const step1 = toggleSingleLikeId([], 'char_1');
+  assert.deepEqual(step1, { nextLikedIds: ['char_1'], nextLiked: true, delta: 1 });
+
+  const step2 = toggleSingleLikeId(step1.nextLikedIds, 'char_1');
+  assert.deepEqual(step2, { nextLikedIds: [], nextLiked: false, delta: -1 });
+
+  const char = { id: 'c1', name: 'Seally', tags: [], story: '', likes: 0, comments: [], createdAt: 1 };
+  assert.equal(applyCharacterLikeDelta(char, -1).likes, 0);
+  assert.equal(applyCharacterLikeDelta(char, 1).likes, 1);
+
+  const idea = { id: 'i1', title: 'Idea', content: 'Test', createdAt: 1, likes: 0 };
+  assert.equal(applyIdeaLikeDelta(idea, -1).likes, 0);
+  assert.equal(applyIdeaLikeDelta(idea, 1).likes, 1);
+
+  const firstVote = reconcileVisitorVote([], 'vis_abc123', true);
+  assert.equal(firstVote.delta, 1);
+  assert.equal(firstVote.likedNow, true);
+
+  const spamVote = reconcileVisitorVote(firstVote.nextVoters, 'vis_abc123', true);
+  assert.equal(spamVote.delta, 0);
+  assert.equal(spamVote.likedNow, true);
+
+  const unlikeVote = reconcileVisitorVote(spamVote.nextVoters, 'vis_abc123', false);
+  assert.equal(unlikeVote.delta, -1);
+  assert.equal(unlikeVote.likedNow, false);
+
+  const repeatUnlike = reconcileVisitorVote(unlikeVote.nextVoters, 'vis_abc123', false);
+  assert.equal(repeatUnlike.delta, 0);
+  assert.equal(repeatUnlike.likedNow, false);
+});
+
 
 

@@ -382,7 +382,7 @@
     },
     "IdeaSubmission": {
       "title": "IdeaSubmission",
-      "description": "Private postcard idea submitted in Gop Idea for Admin review.",
+      "description": "Community postcard idea submitted in Gop Idea, readable publicly when isPublic is true.",
       "type": "object",
       "properties": {
         "id": {
@@ -409,6 +409,16 @@
           "type": "string",
           "enum": ["classic", "botanical", "starlight"]
         },
+        "likes": {
+          "type": "number"
+        },
+        "adminComments": {
+          "type": "array",
+          "description": "Up to 100 admin/owner replies on the idea submission."
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
         "authorUid": {
           "type": "string",
           "minLength": 1,
@@ -421,9 +431,31 @@
         "createdAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
-      "required": ["id", "title", "content", "authorUid", "createdAt"]
+      "required": ["id", "title", "content", "isPublic", "authorUid", "createdAt"]
+    },
+    "LikeReceipt": {
+      "title": "LikeReceipt",
+      "description": "Per-user atomic vote receipt ensuring each user can like a character or idea at most once.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
     }
   },
   "firestore": {
@@ -447,6 +479,10 @@
       "schema": { "$ref": "#/entities/Character" },
       "description": "Public character profiles displayed in Danh Sach Nhan Vat."
     },
+    "/characters/{characterId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/LikeReceipt" },
+      "description": "Per-user like receipt preventing duplicate likes on a character."
+    },
     "/roleplayScenarios/{scenarioId}": {
       "schema": { "$ref": "#/entities/RoleplayScenario" },
       "description": "Public roleplay scenarios for Random Roleplay."
@@ -461,7 +497,11 @@
     },
     "/submittedIdeas/{ideaId}": {
       "schema": { "$ref": "#/entities/IdeaSubmission" },
-      "description": "Submitted ideas readable only by author or admin."
+      "description": "Community postcard ideas readable publicly when isPublic == true, or by author/admin."
+    },
+    "/submittedIdeas/{ideaId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/LikeReceipt" },
+      "description": "Per-user like receipt preventing duplicate likes on an idea submission."
     }
   }
 }

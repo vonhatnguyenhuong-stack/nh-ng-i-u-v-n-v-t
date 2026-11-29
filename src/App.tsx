@@ -40,6 +40,7 @@ import { KawaiiFolderIcon, FolderPatternType } from './components/KawaiiFolderIc
 import { SthAboutCharPanel } from './components/SthAboutCharPanel';
 import { PartnersPanel } from './components/PartnersPanel';
 import { EditableTitle } from './components/EditableTitle';
+import { CharacterLeaderboard } from './components/CharacterLeaderboard';
 import {
   InlinePlaylistPanel,
   InlineRoleplayPanel,
@@ -60,11 +61,18 @@ import {
   PartnerProfile,
   SiteTitles,
   AquariumSyncPayload,
+  CommentItem,
 } from './types';
 import {
   ADMIN_DEFAULT_PASSWORD,
+  LIKED_CHARACTERS_STORAGE_KEY,
+  LIKED_IDEAS_STORAGE_KEY,
   toggleFavoriteId,
-  incrementCharacterLikes,
+  toggleSingleLikeId,
+  applyCharacterLikeDelta,
+  applyIdeaLikeDelta,
+  appendAdminCommentToIdea,
+  validateAdminIdeaComment,
   findNextAvailablePreviewIndex,
   hasValidPreview,
   getDirectAudioUrl,
@@ -72,6 +80,7 @@ import {
   getNextBannerIndex,
   DEFAULT_PARTNERS,
   normalizePartnersList,
+  mergeIdeasLists,
 } from './utils/logic';
 import {
   DEFAULT_WEB_MUSIC,
@@ -98,6 +107,12 @@ import {
   pullCloudSnapshot,
   pushCloudSnapshot,
   pushGuestEventToCloud,
+  toggleCharacterLikeInCloud,
+  fetchIdeasFromCloud,
+  postIdeaToCloud,
+  deleteIdeaFromCloud,
+  likeIdeaInCloud,
+  commentIdeaInCloud,
   isBrowserOnline,
   getSyncStatusLabel,
 } from './utils/cloudSync';
@@ -111,8 +126,11 @@ import type { User } from 'firebase/auth';
 import {
   checkFirestoreAdminAccess,
   commentCharacterInFirestore,
+  commentIdeaInFirestore,
+  deleteIdeaFromFirestore,
   ensureFirebaseUserProfile,
   likeCharacterInFirestore,
+  likeIdeaInFirestore,
   pullAquariumFromFirestore,
   pushAquariumToFirestore,
   submitArtworkToFirestore,
@@ -406,6 +424,26 @@ export default function App() {
     }
   });
 
+  const [likedCharacterIds, setLikedCharacterIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(LIKED_CHARACTERS_STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [likedIdeaIds, setLikedIdeaIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(LIKED_IDEAS_STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [artworks, setArtworks] = useState<Artwork[]>(() => {
     try {
       const saved = localStorage.getItem('fb_artworks');
@@ -497,6 +535,7 @@ export default function App() {
       return [];
     }
   });
+  const [isRefreshingIdeas, setIsRefreshingIdeas] = useState(false);
 
   // Web BGM preview-based playback state (HTML5 Audio Player)
   const [currentSongIndex, setCurrentSongIndex] = useState(0);
@@ -564,6 +603,22 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('fb_favorites', JSON.stringify(favoriteIds));
   }, [favoriteIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LIKED_CHARACTERS_STORAGE_KEY, JSON.stringify(likedCharacterIds));
+    } catch {
+      // ignore storage errors
+    }
+  }, [likedCharacterIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LIKED_IDEAS_STORAGE_KEY, JSON.stringify(likedIdeaIds));
+    } catch {
+      // ignore storage errors
+    }
+  }, [likedIdeaIds]);
 
   useEffect(() => {
     try {
@@ -702,6 +757,29 @@ export default function App() {
     }, 100);
   }, []);
 
+  const refreshIdeas = useCallback(async () => {
+    if (!isBrowserOnline()) return;
+    setIsRefreshingIdeas(true);
+    try {
+      const cloudIdeas = await fetchIdeasFromCloud();
+      if (cloudIdeas) {
+        setSubmittedIdeas((prev) => {
+          const merged = mergeIdeasLists(cloudIdeas, prev);
+          latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: merged };
+          return merged;
+        });
+      }
+    } finally {
+      setIsRefreshingIdeas(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeFolder === 'idea') {
+      void refreshIdeas();
+    }
+  }, [activeFolder, refreshIdeas]);
+
   const handlePullFromCloud = useCallback(
     async (forceAcceptIfAvailable: boolean = false): Promise<boolean> => {
       if (!isBrowserOnline()) {
@@ -730,22 +808,35 @@ export default function App() {
           firestorePulled = true;
         }
       } catch (fbErr) {
-        // Re-throw structured FirestoreErrorInfo on permission denial so ErrorBoundary / console captures it
-        if (fbErr instanceof Error && fbErr.message.startsWith('{')) {
+        // Re-throw structured FirestoreErrorInfo on permission denial so ErrorBoundary / console captures it,
+        // while allowing offline/network errors to gracefully fall back to /api/sync and /api/ideas.
+        if (
+          fbErr instanceof Error &&
+          fbErr.message.startsWith('{') &&
+          (fbErr.message.includes('Missing or insufficient permissions') ||
+            fbErr.message.includes('PERMISSION_DENIED'))
+        ) {
           throw fbErr;
         }
       }
 
       // 2. Also check /api/sync fallback endpoint
       const res = await pullCloudSnapshot(customSyncEndpoint);
-      if (
+      const hasSyncUpdate =
         res.ok &&
         res.snapshot &&
         (forceAcceptIfAvailable && !firestorePulled
           ? Boolean(sanitizeSyncPayload(res.snapshot.data)) && res.snapshot.updatedAt >= latestRemoteTs
-          : shouldAcceptRemoteSnapshot(latestRemoteTs, res.snapshot))
-      ) {
+          : shouldAcceptRemoteSnapshot(latestRemoteTs, res.snapshot));
+
+      if (hasSyncUpdate && res.snapshot) {
         applySyncedPayload(res.snapshot.data, res.snapshot.updatedAt);
+      }
+
+      // 3. Always refresh standalone /api/ideas feed so guest ideas are merged safely
+      await refreshIdeas();
+
+      if (hasSyncUpdate && res.snapshot) {
         setSyncStatus({
           state: 'synced',
           lastSyncedAt: res.snapshot.updatedAt,
@@ -784,7 +875,7 @@ export default function App() {
       }));
       return Boolean(res.snapshot);
     },
-    [customSyncEndpoint, applySyncedPayload, isFirebaseAdmin, firebaseUser]
+    [customSyncEndpoint, applySyncedPayload, isFirebaseAdmin, firebaseUser, refreshIdeas]
   );
 
   const pushLatestSnapshotNow = useCallback(
@@ -1211,19 +1302,35 @@ export default function App() {
     setFavoriteIds((prev) => toggleFavoriteId(prev, id));
   };
 
-  const handleLikeCharacter = (charId: string) => {
+  const handleLikeCharacter = async (charId: string) => {
     const targetChar = characters.find((c) => c.id === charId);
-    setCharacters((prev) =>
-      prev.map((c) => (c.id === charId ? incrementCharacterLikes(c) : c))
-    );
+    const { nextLikedIds, nextLiked, delta } = toggleSingleLikeId(likedCharacterIds, charId);
+
+    setLikedCharacterIds(nextLikedIds);
+    setCharacters((prev) => {
+      const next = prev.map((c) => (c.id === charId ? applyCharacterLikeDelta(c, delta) : c));
+      latestPayloadRef.current = { ...latestPayloadRef.current, characters: next };
+      return next;
+    });
     if (selectedChar && selectedChar.id === charId) {
-      setSelectedChar((prev) => (prev ? incrementCharacterLikes(prev) : null));
+      setSelectedChar((prev) => (prev ? applyCharacterLikeDelta(prev, delta) : null));
     }
     if (firebaseUser && firebaseUser.emailVerified && targetChar) {
-      void likeCharacterInFirestore(targetChar);
+      void likeCharacterInFirestore(targetChar, nextLiked);
     }
     if (!isAdminLoggedIn) {
-      void pushGuestEventToCloud({ type: 'like', characterId: charId });
+      const cloudRes = await toggleCharacterLikeInCloud(charId, nextLiked);
+      if (cloudRes.ok && typeof cloudRes.likes === 'number') {
+        const canonicalLikes = cloudRes.likes;
+        setCharacters((prev) => {
+          const next = prev.map((c) => (c.id === charId ? { ...c, likes: canonicalLikes } : c));
+          latestPayloadRef.current = { ...latestPayloadRef.current, characters: next };
+          return next;
+        });
+        setSelectedChar((prev) =>
+          prev && prev.id === charId ? { ...prev, likes: canonicalLikes } : prev
+        );
+      }
     }
   };
 
@@ -1515,25 +1622,114 @@ export default function App() {
     setIsAdminModalOpen(true);
   };
 
-  const handleSubmitIdea = (ideaData: Omit<IdeaSubmission, 'id' | 'createdAt'>) => {
+  const handleSubmitIdea = async (ideaData: Omit<IdeaSubmission, 'id' | 'createdAt'>) => {
     const newIdea: IdeaSubmission = {
       ...ideaData,
-      id: `idea_${Date.now()}`,
+      id: `idea_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       createdAt: Date.now(),
+      likes: 0,
+      adminComments: [],
     };
     setSubmittedIdeas((prev) => {
-      const next = [newIdea, ...prev];
+      const next = mergeIdeasLists([newIdea], prev);
       latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: next };
       return next;
     });
+    await postIdeaToCloud(newIdea);
     if (firebaseUser && firebaseUser.emailVerified) {
       void submitIdeaToFirestore(newIdea);
     }
-    if (!isAdminLoggedIn) {
-      void pushGuestEventToCloud({
-        type: 'idea',
-        item: newIdea as unknown as Record<string, unknown>,
+  };
+
+  const handleLikeIdea = async (ideaId: string) => {
+    const targetIdea = submittedIdeas.find((item) => item.id === ideaId);
+    const { nextLikedIds, nextLiked, delta } = toggleSingleLikeId(likedIdeaIds, ideaId);
+
+    setLikedIdeaIds(nextLikedIds);
+    setSubmittedIdeas((prev) => {
+      const next = prev.map((item) =>
+        item.id === ideaId ? applyIdeaLikeDelta(item, delta) : item
+      );
+      latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: next };
+      return next;
+    });
+    const updatedFromCloud = await likeIdeaInCloud(ideaId, targetIdea, nextLiked);
+    if (updatedFromCloud) {
+      setSubmittedIdeas((prev) => {
+        const next = mergeIdeasLists([updatedFromCloud], prev);
+        latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: next };
+        return next;
       });
+    }
+    if (firebaseUser && firebaseUser.emailVerified && targetIdea) {
+      void likeIdeaInFirestore(targetIdea, nextLiked);
+    }
+  };
+
+  const handleCommentIdea = async (
+    ideaId: string,
+    content: string,
+    author: string = 'Chủ Web'
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!isAdminLoggedIn) {
+      return { ok: false, error: 'Chỉ chủ web / Admin mới có quyền viết bình luận.' };
+    }
+    const validation = validateAdminIdeaComment(content);
+    if (!validation.valid) {
+      return { ok: false, error: validation.error || 'Bình luận chưa hợp lệ.' };
+    }
+
+    const targetIdea = submittedIdeas.find((item) => item.id === ideaId);
+    const trimmedAuthor = author.trim() || 'Chủ Web';
+    const trimmedContent = content.trim();
+    const commentCreatedAt = Date.now();
+    const newComment: CommentItem = {
+      id: `icmt_${commentCreatedAt}_${Math.random().toString(36).substring(2, 6)}`,
+      author: trimmedAuthor,
+      content: trimmedContent,
+      createdAt: commentCreatedAt,
+    };
+
+    setSubmittedIdeas((prev) => {
+      const next = prev.map((item) =>
+        item.id === ideaId
+          ? appendAdminCommentToIdea(item, trimmedAuthor, trimmedContent, commentCreatedAt)
+          : item
+      );
+      latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: next };
+      return next;
+    });
+
+    const cloudRes = await commentIdeaInCloud(
+      ideaId,
+      trimmedAuthor,
+      trimmedContent,
+      ADMIN_DEFAULT_PASSWORD,
+      targetIdea
+    );
+    if (cloudRes.ok && cloudRes.idea) {
+      setSubmittedIdeas((prev) => {
+        const next = mergeIdeasLists([cloudRes.idea!], prev);
+        latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: next };
+        return next;
+      });
+    }
+    if (firebaseUser && firebaseUser.emailVerified && isFirebaseAdmin && targetIdea) {
+      void commentIdeaInFirestore(targetIdea, newComment);
+    }
+
+    return { ok: true };
+  };
+
+  const handleDeleteIdea = async (id: string) => {
+    setSubmittedIdeas((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      latestPayloadRef.current = { ...latestPayloadRef.current, submittedIdeas: next };
+      return next;
+    });
+    await deleteIdeaFromCloud(id, ADMIN_DEFAULT_PASSWORD);
+    if (firebaseUser && firebaseUser.emailVerified && isFirebaseAdmin) {
+      void deleteIdeaFromFirestore(id);
     }
   };
 
@@ -2153,9 +2349,18 @@ export default function App() {
                           </button>
                         </form>
                       ) : (
-                        <div className="flex-1 overflow-hidden relative h-4 flex items-center">
-                          <div className="animate-marquee text-xs font-handwriting font-semibold text-[#5C3A2E]">
-                            {announcement}
+                        <div
+                          data-testid="announcement-marquee-viewport"
+                          className="flex-1 min-w-0 overflow-hidden relative h-5 flex items-center"
+                        >
+                          <div
+                            data-testid="announcement-marquee-track"
+                            className="animate-marquee-track text-xs font-handwriting font-semibold text-[#5C3A2E]"
+                          >
+                            <span className="pr-12">{announcement}</span>
+                            <span className="pr-12" aria-hidden="true">
+                              {announcement}
+                            </span>
                           </div>
                         </div>
                       )}
@@ -2297,17 +2502,28 @@ export default function App() {
                 </div>
 
                 {/* ---------------------------------------------------------------- */}
-                {/* 3. FOLDER DESKTOP GRID OR EXPANDED OPENED FOLDER                 */}
+                {/* 3. LEADERBOARD + FOLDER DESKTOP GRID OR EXPANDED OPENED FOLDER   */}
                 {/* ---------------------------------------------------------------- */}
                 {activeFolder === null ? (
-                  /* DESKTOP FOLDER GRID (Clean opaque cream cushion over sky-star wallpaper for glitch-free mobile repaint) */
-                  <section
-                    key={`folder-grid-${folderGridVersion}`}
-                    id="folder-grid-section"
-                    ref={folderSectionRef}
-                    aria-label="Các thư mục chính của tiệm cá"
-                    className="rounded-[28px] bg-[#FFFDF9]/92 p-4 sm:p-6 lineless-card"
-                  >
+                  <>
+                    <CharacterLeaderboard
+                      characters={characters}
+                      likedCharacterIds={likedCharacterIds}
+                      onLikeCharacter={handleLikeCharacter}
+                      onSelectCharacter={(char) => {
+                        setSelectedChar(char);
+                        setIsCharDetailOpen(true);
+                      }}
+                    />
+
+                    {/* DESKTOP FOLDER GRID (Clean opaque cream cushion over sky-star wallpaper for glitch-free mobile repaint) */}
+                    <section
+                      key={`folder-grid-${folderGridVersion}`}
+                      id="folder-grid-section"
+                      ref={folderSectionRef}
+                      aria-label="Các thư mục chính của tiệm cá"
+                      className="rounded-[28px] bg-[#FFFDF9]/92 p-4 sm:p-6 lineless-card"
+                    >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4">
                       <div>
                         <EditableTitle
@@ -2362,6 +2578,7 @@ export default function App() {
                       ))}
                     </div>
                   </section>
+                  </>
                 ) : (
                   /* OPENED FOLDER PANEL WITH ZOOM-IN / ZOOM-OUT TRANSITION + BACK ARROW */
                   <section
@@ -2483,7 +2700,15 @@ export default function App() {
 
                       {activeFolder === 'idea' && (
                         <InlineIdeaPanel
+                          ideas={submittedIdeas}
+                          likedIdeaIds={likedIdeaIds}
                           onSubmitIdea={handleSubmitIdea}
+                          onRefreshIdeas={refreshIdeas}
+                          isRefreshingIdeas={isRefreshingIdeas}
+                          onDeleteIdea={handleDeleteIdea}
+                          onLikeIdea={handleLikeIdea}
+                          onCommentIdea={handleCommentIdea}
+                          onAdminUnlock={() => setIsAdminLoggedIn(true)}
                           titles={siteTitles}
                           isAdminLoggedIn={isAdminLoggedIn}
                           isEditMode={isEditMode}
@@ -2581,6 +2806,7 @@ export default function App() {
                 setIsStoryReaderOpen(true);
               }}
               onLike={handleLikeCharacter}
+              isLiked={likedCharacterIds.includes(selectedChar.id)}
               isFavorite={favoriteIds.includes(selectedChar.id)}
               onToggleFavorite={(id) => handleToggleFavorite(id)}
               onAddComment={handleAddComment}
@@ -2631,6 +2857,12 @@ export default function App() {
             isOpen={isIdeaModalOpen}
             onClose={() => setIsIdeaModalOpen(false)}
             onSubmitIdea={handleSubmitIdea}
+            ideas={submittedIdeas}
+            likedIdeaIds={likedIdeaIds}
+            onLikeIdea={handleLikeIdea}
+            onCommentIdea={handleCommentIdea}
+            isAdminLoggedIn={isAdminLoggedIn}
+            onAdminUnlock={() => setIsAdminLoggedIn(true)}
           />
 
           <AddCharacterModal

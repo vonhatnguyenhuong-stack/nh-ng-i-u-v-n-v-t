@@ -240,22 +240,15 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
 
                   <div>
                     <label className="block text-[11px] font-body font-bold text-[#5C3A2E] mb-1">
-                      2. Ảnh Avatar (Link hoặc tải lên)
+                      2. Ảnh Avatar (Tải tệp ảnh lên)
                     </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="url"
-                        value={draftAvatar.startsWith('data:image/') ? '' : draftAvatar}
-                        onChange={(e) => setDraftAvatar(e.target.value)}
-                        placeholder="https://... (Dán link ảnh)"
-                        className="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-                      />
+                    <div className="flex flex-wrap items-center gap-2">
                       <label
                         title="Tải ảnh avatar từ máy"
-                        className="px-2.5 py-2 rounded-2xl bg-[#E6F7E4] hover:bg-[#D1F0CE] text-[#5C3A2E] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer shrink-0 lineless-btn"
+                        className="px-3 py-2 rounded-2xl bg-[#E6F7E4] hover:bg-[#D1F0CE] text-[#5C3A2E] text-[11px] font-display font-bold flex items-center gap-1.5 cursor-pointer shrink-0 lineless-btn"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        <span>Tải ảnh</span>
+                        <span>{draftAvatar ? 'Thay ảnh avatar' : 'Chọn tệp ảnh từ máy'}</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -263,16 +256,16 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
                           className="hidden"
                         />
                       </label>
+                      {draftAvatar && (
+                        <button
+                          type="button"
+                          onClick={() => setDraftAvatar('')}
+                          className="text-[10px] font-display font-bold text-[#C93638] hover:underline cursor-pointer"
+                        >
+                          Xóa ảnh hiện tại
+                        </button>
+                      )}
                     </div>
-                    {draftAvatar && (
-                      <button
-                        type="button"
-                        onClick={() => setDraftAvatar('')}
-                        className="text-[10px] font-display font-bold text-[#C93638] hover:underline mt-1 cursor-pointer"
-                      >
-                        Xóa ảnh hiện tại
-                      </button>
-                    )}
                   </div>
 
                   <div>

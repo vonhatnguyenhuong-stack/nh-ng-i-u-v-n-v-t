@@ -22,6 +22,7 @@ test('firebase-blueprint.json defines all required entities and Firestore collec
     'CharacterNote',
     'Artwork',
     'IdeaSubmission',
+    'LikeReceipt',
   ];
   for (const name of expectedEntities) {
     assert.ok(blueprint.entities[name], `Missing entity ${name}`);
@@ -33,10 +34,12 @@ test('firebase-blueprint.json defines all required entities and Firestore collec
     '/aquariumConfig/{configId}',
     '/playlists/{playlistId}',
     '/characters/{characterId}',
+    '/characters/{characterId}/likes/{userId}',
     '/roleplayScenarios/{scenarioId}',
     '/characterNotes/{noteId}',
     '/artworks/{artworkId}',
     '/submittedIdeas/{ideaId}',
+    '/submittedIdeas/{ideaId}/likes/{userId}',
   ];
   for (const p of expectedPaths) {
     assert.ok(blueprint.firestore[p], `Missing firestore collection path ${p}`);
@@ -56,4 +59,7 @@ test('firestore.rules enforces Eight Pillars security guards and avoids anti-pat
   assert.ok(rulesText.includes('affectedKeys().hasOnly('));
   assert.ok(rulesText.includes('request.time'));
   assert.ok(rulesText.includes('incoming().comments.hasAll(existing().comments)'));
+  assert.ok(rulesText.includes('isValidLikeReceipt('));
+  assert.ok(rulesText.includes('existsAfter('));
+  assert.ok(rulesText.includes('getAfter('));
 });

@@ -1,4 +1,4 @@
-import { Character, CharacterNoteTopic, PartnerProfile } from '../types';
+import { Character, CharacterNoteTopic, CommentItem, IdeaSubmission, PartnerProfile } from '../types';
 
 export const ADMIN_DEFAULT_PASSWORD = '527';
 
@@ -38,10 +38,76 @@ export function toggleFavoriteId(favorites: string[], id: string): string[] {
   return [...favorites, id];
 }
 
+export const LIKED_CHARACTERS_STORAGE_KEY = 'fb_liked_character_ids';
+export const LIKED_IDEAS_STORAGE_KEY = 'fb_liked_idea_ids';
+
 export function incrementCharacterLikes(char: Character): Character {
   return {
     ...char,
     likes: (char.likes || 0) + 1,
+  };
+}
+
+export function applyCharacterLikeDelta(char: Character, delta: -1 | 0 | 1): Character {
+  return {
+    ...char,
+    likes: Math.max(0, Math.floor(Number(char.likes) || 0) + delta),
+  };
+}
+
+export function toggleSingleLikeId(
+  likedIds: string[],
+  targetId: string
+): { nextLikedIds: string[]; nextLiked: boolean; delta: 1 | -1 } {
+  const alreadyLiked = likedIds.includes(targetId);
+  if (alreadyLiked) {
+    return {
+      nextLikedIds: likedIds.filter((id) => id !== targetId),
+      nextLiked: false,
+      delta: -1,
+    };
+  }
+  return {
+    nextLikedIds: [...likedIds, targetId],
+    nextLiked: true,
+    delta: 1,
+  };
+}
+
+export function sanitizeVisitorId(raw?: string | null): string {
+  if (typeof raw !== 'string') return 'anonymous_visitor';
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  return cleaned.length >= 4 ? cleaned : 'anonymous_visitor';
+}
+
+export function reconcileVisitorVote(
+  voters: string[],
+  visitorId: string,
+  desiredLiked?: boolean
+): { nextVoters: string[]; likedNow: boolean; delta: -1 | 0 | 1 } {
+  const cleanVisitor = sanitizeVisitorId(visitorId);
+  const currentList = Array.isArray(voters) ? voters : [];
+  const wasLiked = currentList.includes(cleanVisitor);
+  const targetLiked = typeof desiredLiked === 'boolean' ? desiredLiked : true;
+
+  if (targetLiked && !wasLiked) {
+    return {
+      nextVoters: [...currentList, cleanVisitor],
+      likedNow: true,
+      delta: 1,
+    };
+  }
+  if (!targetLiked && wasLiked) {
+    return {
+      nextVoters: currentList.filter((id) => id !== cleanVisitor),
+      likedNow: false,
+      delta: -1,
+    };
+  }
+  return {
+    nextVoters: currentList,
+    likedNow: wasLiked,
+    delta: 0,
   };
 }
 
@@ -51,14 +117,17 @@ export function isValidHttpUrl(value?: string | null): boolean {
   return trimmed.startsWith('https://') || trimmed.startsWith('http://');
 }
 
+export function isUploadedImageDataUrl(value?: string | null): boolean {
+  if (!value || !value.trim()) return false;
+  return value.trim().startsWith('data:image/');
+}
+
 export function isValidImageSource(value?: string | null): boolean {
   if (!value || !value.trim()) return true;
   const trimmed = value.trim();
   return (
     trimmed.startsWith('data:image/') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('/')
+    (trimmed.startsWith('/') && !trimmed.startsWith('//'))
   );
 }
 
@@ -164,10 +233,12 @@ export function validateArtworkInput(
   const trimmedImg = (imageDataUrl || '').trim();
   const isValidImage =
     trimmedImg.startsWith('data:image/') ||
-    trimmedImg.startsWith('https://') ||
-    trimmedImg.startsWith('http://');
+    (trimmedImg.startsWith('/') && !trimmedImg.startsWith('//'));
   if (!isValidImage) {
-    return { valid: false, error: 'Vui lòng tải ảnh (JPG, PNG, WebP) hoặc dán link ảnh hợp lệ' };
+    return {
+      valid: false,
+      error: 'Chỉ nhận tệp ảnh tải trực tiếp lên (JPG, PNG, WebP...), không dùng link ảnh ngoài.',
+    };
   }
   if (deletePasscode !== undefined && !deletePasscode.trim()) {
     return { valid: false, error: 'Vui lòng nhập ký hiệu xóa tranh (mật mã / PIN cá nhân)' };
@@ -206,7 +277,7 @@ export function validateCharacterNoteInput(
   if (imageUrl && imageUrl.trim() && !isValidImageSource(imageUrl)) {
     return {
       valid: false,
-      error: 'Ảnh đính kèm phải là file tải lên hoặc link bắt đầu bằng http:// hoặc https://',
+      error: 'Chỉ nhận tệp ảnh tải trực tiếp lên từ thiết bị, không dùng link ảnh ngoài.',
     };
   }
   return { valid: true };
@@ -224,7 +295,7 @@ export function validatePartnerProfile(
   if (avatarUrl && avatarUrl.trim() && !isValidImageSource(avatarUrl)) {
     return {
       valid: false,
-      error: 'Avatar phải là file ảnh hoặc đường dẫn hợp lệ (http://, https://)',
+      error: 'Avatar chỉ nhận tệp ảnh tải trực tiếp lên từ thiết bị, không dùng link ảnh ngoài.',
     };
   }
   if (facebookUrl && facebookUrl.trim() && !isValidHttpUrl(facebookUrl)) {
@@ -295,6 +366,43 @@ export function validateIdeaInput(title: string, content: string): { valid: bool
     return { valid: false, error: 'Nội dung ý tưởng không được để trống' };
   }
   return { valid: true };
+}
+
+export function validateIdeaLetterContent(content: string): { valid: boolean; error?: string } {
+  if (!content || !content.trim()) {
+    return { valid: false, error: 'Hãy viết nội dung idea lên lá thư trước khi gửi nhé!' };
+  }
+  if (content.trim().length > 5000) {
+    return { valid: false, error: 'Nội dung idea tối đa 5000 ký tự.' };
+  }
+  return { valid: true };
+}
+
+export function deriveIdeaTitle(content: string): string {
+  const firstLine = content
+    .trim()
+    .split(/\r?\n/)[0]
+    ?.trim();
+  if (!firstLine) return 'Idea';
+  return firstLine.length > 60 ? `${firstLine.slice(0, 57)}...` : firstLine;
+}
+
+export function mergeIdeasLists<T extends { id: string; createdAt: number }>(
+  primary: T[],
+  secondary: T[]
+): T[] {
+  const map = new Map<string, T>();
+  for (const item of secondary) {
+    if (item && item.id) {
+      map.set(item.id, item);
+    }
+  }
+  for (const item of primary) {
+    if (item && item.id) {
+      map.set(item.id, item);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 export function calculateNextSongIndex(currentIndex: number, totalSongs: number, loop: boolean = true): number {
@@ -413,5 +521,68 @@ export function calculateScaledDimensions(
   return {
     width: Math.max(1, Math.round((width * maxDimension) / height)),
     height: maxDimension,
+  };
+}
+
+export function sortCharactersByLikes(characters: Character[]): Character[] {
+  return [...characters].sort((a, b) => {
+    const likesDiff = (b.likes || 0) - (a.likes || 0);
+    if (likesDiff !== 0) return likesDiff;
+    return (a.name || '').localeCompare(b.name || '', 'vi');
+  });
+}
+
+export function splitLeaderboardPodium(characters: Character[]): {
+  top3: Character[];
+  rest: Character[];
+} {
+  const sorted = sortCharactersByLikes(characters);
+  return {
+    top3: sorted.slice(0, 3),
+    rest: sorted.slice(3),
+  };
+}
+
+export function incrementIdeaLikes(idea: IdeaSubmission): IdeaSubmission {
+  return {
+    ...idea,
+    likes: Math.max(0, Math.floor(Number(idea.likes) || 0)) + 1,
+  };
+}
+
+export function applyIdeaLikeDelta(idea: IdeaSubmission, delta: -1 | 0 | 1): IdeaSubmission {
+  return {
+    ...idea,
+    likes: Math.max(0, Math.floor(Number(idea.likes) || 0) + delta),
+  };
+}
+
+export function validateAdminIdeaComment(content: string): { valid: boolean; error?: string } {
+  const trimmed = (content || '').trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Vui lòng nhập nội dung bình luận trước khi lưu.' };
+  }
+  if (trimmed.length > 2000) {
+    return { valid: false, error: 'Bình luận tối đa 2000 ký tự.' };
+  }
+  return { valid: true };
+}
+
+export function appendAdminCommentToIdea(
+  idea: IdeaSubmission,
+  author: string,
+  content: string,
+  createdAt: number = Date.now()
+): IdeaSubmission {
+  const existingComments = Array.isArray(idea.adminComments) ? idea.adminComments : [];
+  const nextComment: CommentItem = {
+    id: `icmt_${createdAt}_${Math.random().toString(36).slice(2, 6)}`,
+    author: author.trim() || 'Chủ Web',
+    content: content.trim(),
+    createdAt,
+  };
+  return {
+    ...idea,
+    adminComments: [...existingComments, nextComment],
   };
 }

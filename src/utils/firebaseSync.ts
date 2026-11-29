@@ -12,6 +12,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
   FieldValue,
 } from 'firebase/firestore';
 import {
@@ -257,6 +258,8 @@ function mapDocToIdea(data: Record<string, unknown>, docId: string): IdeaSubmiss
     author: typeof data.author === 'string' ? data.author : undefined,
     postcardStyle:
       style === 'classic' || style === 'botanical' || style === 'starlight' ? style : undefined,
+    likes: typeof data.likes === 'number' ? Math.max(0, Math.floor(data.likes)) : 0,
+    adminComments: Array.isArray(data.adminComments) ? (data.adminComments as CommentItem[]) : [],
     createdAt: timestampToMillis(data.createdAt, data.clientCreatedAt),
   };
 }
@@ -393,24 +396,22 @@ export async function pullAquariumFromFirestore(
     handleFirestoreError(error, OperationType.LIST, 'artworks');
   }
 
-  // 7. Submitted Ideas (only if signed-in author or admin)
+  // 7. Submitted Ideas (publicly readable when isPublic == true, all if admin)
   const submittedIdeas: IdeaSubmission[] = [];
-  if (currentUser && currentUser.emailVerified) {
-    try {
-      const ideaQuery = isAdminAuth
-        ? collection(db, 'submittedIdeas')
-        : query(collection(db, 'submittedIdeas'), where('authorUid', '==', currentUser.uid));
-      const ideaSnap = await getDocs(ideaQuery);
-      if (!ideaSnap.empty) hasRemoteData = true;
-      ideaSnap.forEach((docSnap) => {
-        const d = docSnap.data() as Record<string, unknown>;
-        maxUpdatedAt = Math.max(maxUpdatedAt, timestampToMillis(d.createdAt));
-        submittedIdeas.push(mapDocToIdea(d, docSnap.id));
-      });
-      submittedIdeas.sort((a, b) => b.createdAt - a.createdAt);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, 'submittedIdeas');
-    }
+  try {
+    const ideaQuery = isAdminAuth
+      ? collection(db, 'submittedIdeas')
+      : query(collection(db, 'submittedIdeas'), where('isPublic', '==', true));
+    const ideaSnap = await getDocs(ideaQuery);
+    if (!ideaSnap.empty) hasRemoteData = true;
+    ideaSnap.forEach((docSnap) => {
+      const d = docSnap.data() as Record<string, unknown>;
+      maxUpdatedAt = Math.max(maxUpdatedAt, timestampToMillis(d.createdAt));
+      submittedIdeas.push(mapDocToIdea(d, docSnap.id));
+    });
+    submittedIdeas.sort((a, b) => b.createdAt - a.createdAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'submittedIdeas');
   }
 
   return {
@@ -584,7 +585,7 @@ export function subscribeAquariumRealtime(
 
   const ideaQuery = isAdminAuth
     ? collection(db, 'submittedIdeas')
-    : query(collection(db, 'submittedIdeas'), where('authorUid', '==', currentUser.uid));
+    : query(collection(db, 'submittedIdeas'), where('isPublic', '==', true));
   unsubs.push(
     onSnapshot(
       ideaQuery,
@@ -745,7 +746,7 @@ export async function pushAquariumToFirestore(
     uid
   );
 
-  // 7. Sync submittedIdeas (create missing, delete removed; immutable updates)
+  // 7. Sync submittedIdeas (create missing, update likes/adminComments, delete removed)
   const ideasColPath = 'submittedIdeas';
   try {
     const existingIdeas = await getDocs(collection(db, ideasColPath));
@@ -755,25 +756,32 @@ export async function pushAquariumToFirestore(
     for (const idea of payload.submittedIdeas) {
       const docId = toValidDocId(idea.id, 'idea');
       targetIds.add(docId);
+      const ref = doc(db, ideasColPath, docId);
+      const safeLikes = Math.max(0, Math.floor(Number(idea.likes) || 0));
+      const safeComments = sanitizeCommentsForFirestore(idea.adminComments || []);
       if (!existingIds.has(docId)) {
         await setDoc(
-          doc(db, ideasColPath, docId),
+          ref,
           stripUndefined({
             id: docId,
             title: clampStr(idea.title, 200) || 'Ý tưởng',
             content: clampStr(idea.content, 5000) || '...',
             author: idea.author !== undefined ? clampStr(idea.author, 120) : undefined,
-            postcardStyle:
-              idea.postcardStyle === 'classic' ||
-              idea.postcardStyle === 'botanical' ||
-              idea.postcardStyle === 'starlight'
-                ? idea.postcardStyle
-                : undefined,
+            likes: safeLikes,
+            adminComments: safeComments,
+            isPublic: true,
             authorUid: uid,
             clientCreatedAt: typeof idea.createdAt === 'number' ? idea.createdAt : Date.now(),
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
           })
         );
+      } else {
+        await updateDoc(ref, {
+          likes: safeLikes,
+          adminComments: safeComments,
+          updatedAt: serverTimestamp(),
+        });
       }
     }
     for (const existingId of existingIds) {
@@ -835,16 +843,40 @@ async function syncCollectionDocs<T>(
   }
 }
 
-export async function likeCharacterInFirestore(character: Character): Promise<void> {
+export async function likeCharacterInFirestore(
+  character: Character,
+  desiredLiked: boolean = true
+): Promise<boolean> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified) return;
+  if (!user || !user.emailVerified) return false;
   const docId = toValidDocId(character.id, 'char');
+  const uid = toValidDocId(user.uid, 'user');
+  const charRef = doc(db, 'characters', docId);
+  const receiptRef = doc(db, 'characters', docId, 'likes', uid);
   const path = `characters/${docId}`;
   try {
-    await updateDoc(doc(db, 'characters', docId), {
-      likes: Math.max(0, Math.floor(character.likes)) + 1,
-      updatedAt: serverTimestamp(),
-    });
+    const [charSnap, receiptSnap] = await Promise.all([getDoc(charRef), getDoc(receiptRef)]);
+    if (!charSnap.exists()) return false;
+    const currentLikes = Math.max(0, Math.floor(Number(charSnap.data()?.likes) || 0));
+    const hasReceipt = receiptSnap.exists();
+
+    if (desiredLiked && !hasReceipt) {
+      const batch = writeBatch(db);
+      batch.set(receiptRef, { uid, createdAt: serverTimestamp() });
+      batch.update(charRef, { likes: currentLikes + 1, updatedAt: serverTimestamp() });
+      await batch.commit();
+      return true;
+    }
+
+    if (!desiredLiked && hasReceipt && currentLikes >= 1) {
+      const batch = writeBatch(db);
+      batch.delete(receiptRef);
+      batch.update(charRef, { likes: currentLikes - 1, updatedAt: serverTimestamp() });
+      await batch.commit();
+      return true;
+    }
+
+    return hasReceipt;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -911,18 +943,86 @@ export async function submitIdeaToFirestore(idea: IdeaSubmission): Promise<void>
         title: clampStr(idea.title, 200) || 'Ý tưởng',
         content: clampStr(idea.content, 5000) || '...',
         author: idea.author !== undefined ? clampStr(idea.author, 120) : undefined,
-        postcardStyle:
-          idea.postcardStyle === 'classic' ||
-          idea.postcardStyle === 'botanical' ||
-          idea.postcardStyle === 'starlight'
-            ? idea.postcardStyle
-            : undefined,
+        likes: 0,
+        adminComments: [],
+        isPublic: true,
         authorUid: uid,
         clientCreatedAt: idea.createdAt,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       })
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function likeIdeaInFirestore(
+  idea: IdeaSubmission,
+  desiredLiked: boolean = true
+): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return false;
+  const docId = toValidDocId(idea.id, 'idea');
+  const uid = toValidDocId(user.uid, 'user');
+  const ideaRef = doc(db, 'submittedIdeas', docId);
+  const receiptRef = doc(db, 'submittedIdeas', docId, 'likes', uid);
+  const path = `submittedIdeas/${docId}`;
+  try {
+    const [ideaSnap, receiptSnap] = await Promise.all([getDoc(ideaRef), getDoc(receiptRef)]);
+    if (!ideaSnap.exists()) return false;
+    const currentLikes = Math.max(0, Math.floor(Number(ideaSnap.data()?.likes) || 0));
+    const hasReceipt = receiptSnap.exists();
+
+    if (desiredLiked && !hasReceipt) {
+      const batch = writeBatch(db);
+      batch.set(receiptRef, { uid, createdAt: serverTimestamp() });
+      batch.update(ideaRef, { likes: currentLikes + 1, updatedAt: serverTimestamp() });
+      await batch.commit();
+      return true;
+    }
+
+    if (!desiredLiked && hasReceipt && currentLikes >= 1) {
+      const batch = writeBatch(db);
+      batch.delete(receiptRef);
+      batch.update(ideaRef, { likes: currentLikes - 1, updatedAt: serverTimestamp() });
+      await batch.commit();
+      return true;
+    }
+
+    return hasReceipt;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function commentIdeaInFirestore(
+  idea: IdeaSubmission,
+  newComment: CommentItem
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  const docId = toValidDocId(idea.id, 'idea');
+  const path = `submittedIdeas/${docId}`;
+  const updatedComments = sanitizeCommentsForFirestore([...(idea.adminComments || []), newComment]);
+  try {
+    await updateDoc(doc(db, 'submittedIdeas', docId), {
+      adminComments: updatedComments,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteIdeaFromFirestore(id: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  const docId = toValidDocId(id, 'idea');
+  const path = `submittedIdeas/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'submittedIdeas', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

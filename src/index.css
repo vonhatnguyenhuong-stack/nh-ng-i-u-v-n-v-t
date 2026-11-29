@@ -211,6 +211,75 @@
 }
 
 /* -------------------------------------------------------------------------- */
+/* VINTAGE COTTAGE / PASTEL STATIONERY SURFACES (LEADERBOARD)                 */
+/* -------------------------------------------------------------------------- */
+
+.cottage-grid-paper {
+  background-color: #FFFDF8;
+  background-image:
+    linear-gradient(to right, rgba(235, 198, 208, 0.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(235, 198, 208, 0.24) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.cottage-gingham-butter {
+  background-color: #FFF9E2;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 128, 0.45) 0px,
+      rgba(255, 224, 128, 0.45) 12px,
+      transparent 12px,
+      transparent 24px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 224, 128, 0.45) 0px,
+      rgba(255, 224, 128, 0.45) 12px,
+      transparent 12px,
+      transparent 24px
+    );
+}
+
+.cottage-gingham-blue {
+  background-color: #F2F8FF;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(166, 209, 255, 0.36) 0px,
+      rgba(166, 209, 255, 0.36) 12px,
+      transparent 12px,
+      transparent 24px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(166, 209, 255, 0.36) 0px,
+      rgba(166, 209, 255, 0.36) 12px,
+      transparent 12px,
+      transparent 24px
+    );
+}
+
+.cottage-gingham-pink {
+  background-color: #FFF3F7;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 182, 217, 0.36) 0px,
+      rgba(255, 182, 217, 0.36) 12px,
+      transparent 12px,
+      transparent 24px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 182, 217, 0.36) 0px,
+      rgba(255, 182, 217, 0.36) 12px,
+      transparent 12px,
+      transparent 24px
+    );
+}
+
+/* -------------------------------------------------------------------------- */
 /* FOLDER OPEN / EXPAND / CLOSE & MICRO-INTERACTIONS                          */
 /* -------------------------------------------------------------------------- */
 
@@ -307,22 +376,58 @@
 
 @keyframes marquee {
   0% {
-    transform: translateX(100%);
+    transform: translate3d(100%, 0, 0);
   }
   100% {
-    transform: translateX(-100%);
+    transform: translate3d(-100%, 0, 0);
   }
 }
 
 .animate-marquee {
   display: inline-block;
+  width: max-content;
+  flex-shrink: 0;
   white-space: nowrap;
   will-change: transform;
   animation: marquee 18s linear infinite;
 }
 
-.animate-marquee:hover {
-  animation-play-state: paused;
+@keyframes marqueeTicker {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  flex-shrink: 0;
+  white-space: nowrap;
+  will-change: transform;
+  animation: marqueeTicker 20s linear infinite;
+}
+
+@keyframes heartPop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.32);
+  }
+  75% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-heart-pop {
+  animation: heartPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes floatSlow {
@@ -478,6 +583,10 @@
     animation-duration: 24s;
   }
 
+  .animate-marquee-track {
+    animation-duration: 24s;
+  }
+
   .animate-letter-sway,
   .animate-flower-sway-gentle {
     animation: none !important;
@@ -485,7 +594,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee,
   .animate-folder-hop,
   .animate-folder-expand,
   .animate-folder-collapse,

@@ -71,6 +71,8 @@ export interface IdeaSubmission {
   content: string;
   author?: string;
   postcardStyle?: PostcardStyle;
+  likes?: number;
+  adminComments?: CommentItem[];
   createdAt: number;
 }
 

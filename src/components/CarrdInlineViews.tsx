@@ -22,11 +22,13 @@ import {
   Trash2,
   Feather,
   Mail,
-  Link2,
+  Heart,
+  MessageSquare,
   Lock,
   X,
   Clock,
   Candy,
+  RefreshCw,
 } from 'lucide-react';
 import {
   PlaylistItem,
@@ -35,14 +37,14 @@ import {
   RoleplayScenario,
   Artwork,
   IdeaSubmission,
-  PostcardStyle,
   ThemeMode,
   SiteTitles,
 } from '../types';
 import {
   hasValidPreview,
   validateArtworkInput,
-  validateIdeaInput,
+  validateIdeaLetterContent,
+  deriveIdeaTitle,
   validateRoleplayScenarioInput,
   canDeleteArtwork,
   normalizeTagsList,
@@ -50,6 +52,7 @@ import {
 import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
 import { compressImageFileToDataUrl } from '../utils/image';
 import { EditableTitle } from './EditableTitle';
+import { IdeaDetailModal } from './IdeaDetailModal';
 
 /* -------------------------------------------------------------------------- */
 /* INLINE PLAYLIST PANEL                                                      */
@@ -731,7 +734,6 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
   const [characterName, setCharacterName] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [note, setNote] = useState('');
-  const [inputMode, setInputMode] = useState<'file' | 'url'>('file');
   const [imageDataUrl, setImageDataUrl] = useState('');
   const [deletePasscode, setDeletePasscode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -950,53 +952,33 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
           </div>
         </div>
 
-        {/* Upload or Image Link Switcher */}
+        {/* Upload Image File Only */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <label className="text-xs font-body font-bold">Hình ảnh tác phẩm *</label>
-            <div className="flex items-center gap-1.5 text-[11px] font-display font-bold">
+            <label className="text-xs font-body font-bold">
+              Hình ảnh tác phẩm (Chỉ nhận tệp ảnh tải lên) *
+            </label>
+            {imageDataUrl && (
               <button
                 type="button"
-                onClick={() => setInputMode('file')}
-                className={`px-3 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer lineless-btn ${
-                  inputMode === 'file' ? 'bg-[#CFE4FF] text-[#5C3A2E]' : 'bg-[#F2FAFF] opacity-75'
-                }`}
+                onClick={() => setImageDataUrl('')}
+                className="px-2.5 py-1 rounded-xl bg-[#FFE3EC] hover:bg-[#FF9EC7] text-[#5C3A2E] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn"
               >
-                <Upload className="w-3 h-3" />
-                <span>Tải file ảnh</span>
+                <X className="w-3 h-3" />
+                <span>Xóa ảnh đã chọn</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setInputMode('url')}
-                className={`px-3 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer lineless-btn ${
-                  inputMode === 'url' ? 'bg-[#CFE4FF] text-[#5C3A2E]' : 'bg-[#F2FAFF] opacity-75'
-                }`}
-              >
-                <Link2 className="w-3 h-3" />
-                <span>Dán link ảnh</span>
-              </button>
-            </div>
+            )}
           </div>
 
-          {inputMode === 'file' ? (
-            <label className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#F2FAFF] hover:bg-[#FFE885]/35 cursor-pointer transition-colors shadow-[inset_0_1px_5px_rgba(122,75,58,0.06)]">
-              <Upload className="w-5 h-5 mb-1 text-[#7A4B3A]" />
-              <span className="text-xs font-display font-bold text-[#5C3A2E]">
-                {imageDataUrl.startsWith('data:image/')
-                  ? 'Đã chọn ảnh — bấm để thay ảnh khác'
-                  : 'Chọn tệp ảnh từ thiết bị (JPG, PNG, WebP)'}
-              </span>
-              <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-            </label>
-          ) : (
-            <input
-              type="url"
-              value={imageDataUrl.startsWith('data:image/') ? '' : imageDataUrl}
-              onChange={(e) => setImageDataUrl(e.target.value)}
-              placeholder="https://... (Dán đường dẫn ảnh trực tiếp)"
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-            />
-          )}
+          <label className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#F2FAFF] hover:bg-[#FFE885]/35 cursor-pointer transition-colors shadow-[inset_0_1px_5px_rgba(122,75,58,0.06)]">
+            <Upload className="w-5 h-5 mb-1 text-[#7A4B3A]" />
+            <span className="text-xs font-display font-bold text-[#5C3A2E]">
+              {imageDataUrl.startsWith('data:image/')
+                ? 'Đã chọn ảnh — bấm để thay ảnh khác'
+                : 'Chọn tệp ảnh từ thiết bị (JPG, PNG, WebP...)'}
+            </span>
+            <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+          </label>
 
           {imageDataUrl && (
             <div className="relative w-full max-h-52 rounded-2xl overflow-hidden bg-[#F2FAFF]">
@@ -1005,7 +987,6 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
                 alt="Preview"
                 loading="lazy"
                 decoding="async"
-                referrerPolicy="no-referrer"
                 className="w-full max-h-52 object-contain mx-auto"
               />
               <button
@@ -1435,95 +1416,22 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
 };
 
 /* -------------------------------------------------------------------------- */
-/* TỆP 5 — GÓP IDEA (3 ANIMAL POSTCARD TEMPLATES & STRICT WORD WRAP)           */
+/* TỆP 5 — GÓP IDEA (BLANK WHITE LACE LETTER FRAME + GỬI / ĐỌC IDEA TABS)     */
 /* -------------------------------------------------------------------------- */
-const AnimalPostcardIllustration: React.FC<{ styleKey: PostcardStyle }> = ({ styleKey }) => {
-  if (styleKey === 'classic') {
-    // Sea Otter (Rái cá biển - Seally) lineless pastel illustration
-    return (
-      <svg viewBox="0 0 64 64" className="w-9 h-9" aria-hidden="true">
-        <circle cx="32" cy="34" r="22" fill="#E6F5FD" />
-        {/* Ears */}
-        <circle cx="17" cy="24" r="5" fill="#C9A88D" />
-        <circle cx="47" cy="24" r="5" fill="#C9A88D" />
-        {/* Head */}
-        <ellipse cx="32" cy="34" rx="18" ry="15" fill="#DFC3AA" />
-        {/* Cream face mask */}
-        <ellipse cx="32" cy="36" rx="14" ry="11" fill="#FFFDF9" />
-        {/* Cheeks */}
-        <ellipse cx="22" cy="37" rx="3" ry="1.8" fill="#FFB6C8" opacity="0.8" />
-        <ellipse cx="42" cy="37" rx="3" ry="1.8" fill="#FFB6C8" opacity="0.8" />
-        {/* Eyes */}
-        <circle cx="25" cy="32" r="2.2" fill="#5C3A2E" />
-        <circle cx="39" cy="32" r="2.2" fill="#5C3A2E" />
-        <circle cx="24.4" cy="31.3" r="0.7" fill="#FFFFFF" />
-        <circle cx="38.4" cy="31.3" r="0.7" fill="#FFFFFF" />
-        {/* Nose & smile */}
-        <ellipse cx="32" cy="35" rx="2.6" ry="1.9" fill="#6F4C3E" />
-        <path d="M29.5 38.2 Q32 40.5 34.5 38.2" stroke="#5C3A2E" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-        {/* Little shell */}
-        <path d="M27 48 Q32 42 37 48 Z" fill="#FFE885" />
-      </svg>
-    );
-  }
-  if (styleKey === 'botanical') {
-    // Pastel Kitten (Mèo con) lineless illustration
-    return (
-      <svg viewBox="0 0 64 64" className="w-9 h-9" aria-hidden="true">
-        <circle cx="32" cy="34" r="22" fill="#E4FAF0" />
-        {/* Ears */}
-        <polygon points="16,29 20,13 30,22" fill="#FFD1E3" />
-        <polygon points="48,29 44,13 34,22" fill="#FFD1E3" />
-        <polygon points="19,26 21.5,17 27.5,22" fill="#FFA6C9" />
-        <polygon points="45,26 42.5,17 36.5,22" fill="#FFA6C9" />
-        {/* Head */}
-        <ellipse cx="32" cy="35" rx="17" ry="14" fill="#FFFDF9" />
-        {/* Forehead stripes */}
-        <rect x="30.8" y="21" width="2.4" height="5" rx="1.2" fill="#FFB6D9" />
-        <rect x="26.5" y="22.5" width="2" height="4" rx="1" fill="#FFB6D9" />
-        <rect x="35.5" y="22.5" width="2" height="4" rx="1" fill="#FFB6D9" />
-        {/* Cheeks */}
-        <ellipse cx="22" cy="38" rx="3.2" ry="2" fill="#FFB6D9" opacity="0.85" />
-        <ellipse cx="42" cy="38" rx="3.2" ry="2" fill="#FFB6D9" opacity="0.85" />
-        {/* Eyes */}
-        <circle cx="25" cy="33" r="2.2" fill="#5C3A2E" />
-        <circle cx="39" cy="33" r="2.2" fill="#5C3A2E" />
-        <circle cx="24.3" cy="32.2" r="0.8" fill="#FFFFFF" />
-        <circle cx="38.3" cy="32.2" r="0.8" fill="#FFFFFF" />
-        {/* Nose & whiskers */}
-        <polygon points="30.5,35.5 33.5,35.5 32,37.3" fill="#FF8AB5" />
-        <path d="M29.5 39 Q32 41 34.5 39" stroke="#5C3A2E" strokeWidth="1.5" strokeLinecap="round" fill="none" />
-      </svg>
-    );
-  }
-  // White Bunny (Thỏ trắng mây) lineless illustration
-  return (
-    <svg viewBox="0 0 64 64" className="w-9 h-9" aria-hidden="true">
-      <circle cx="32" cy="35" r="22" fill="#DCEBFF" />
-      {/* Long Bunny Ears */}
-      <ellipse cx="25" cy="18" rx="4.5" ry="12" fill="#FFFDF9" />
-      <ellipse cx="39" cy="18" rx="4.5" ry="12" fill="#FFFDF9" />
-      <ellipse cx="25" cy="19" rx="2.3" ry="8" fill="#FFD1E3" />
-      <ellipse cx="39" cy="19" rx="2.3" ry="8" fill="#FFD1E3" />
-      {/* Head */}
-      <ellipse cx="32" cy="38" rx="16.5" ry="13.5" fill="#FFFDF9" />
-      {/* Cheeks */}
-      <ellipse cx="22.5" cy="40.5" rx="3" ry="1.8" fill="#FFB6D9" opacity="0.85" />
-      <ellipse cx="41.5" cy="40.5" rx="3" ry="1.8" fill="#FFB6D9" opacity="0.85" />
-      {/* Eyes */}
-      <circle cx="25.5" cy="36" r="2.1" fill="#5C3A2E" />
-      <circle cx="38.5" cy="36" r="2.1" fill="#5C3A2E" />
-      <circle cx="24.9" cy="35.3" r="0.7" fill="#FFFFFF" />
-      <circle cx="37.9" cy="35.3" r="0.7" fill="#FFFFFF" />
-      {/* Nose */}
-      <ellipse cx="32" cy="38.3" rx="2" ry="1.4" fill="#FF9EC7" />
-      <path d="M29.8 41 Q32 42.8 34.2 41" stroke="#5C3A2E" strokeWidth="1.5" strokeLinecap="round" fill="none" />
-    </svg>
-  );
-};
-
 interface InlineIdeaPanelProps {
-  onSubmitIdea: (idea: Omit<IdeaSubmission, 'id' | 'createdAt'>) => void;
+  ideas: IdeaSubmission[];
+  likedIdeaIds?: string[];
+  onSubmitIdea: (idea: Omit<IdeaSubmission, 'id' | 'createdAt'>) => Promise<void> | void;
+  onRefreshIdeas?: () => Promise<void> | void;
+  isRefreshingIdeas?: boolean;
+  onDeleteIdea?: (id: string) => void;
+  onLikeIdea?: (ideaId: string) => Promise<void> | void;
+  onCommentIdea?: (
+    ideaId: string,
+    content: string,
+    author?: string
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
+  onAdminUnlock?: () => void;
   theme?: ThemeMode;
   titles?: SiteTitles;
   isAdminLoggedIn?: boolean;
@@ -1532,273 +1440,353 @@ interface InlineIdeaPanelProps {
 }
 
 export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
+  ideas,
+  likedIdeaIds = [],
   onSubmitIdea,
+  onRefreshIdeas,
+  isRefreshingIdeas = false,
+  onDeleteIdea,
+  onLikeIdea,
+  onCommentIdea,
+  onAdminUnlock,
   titles = DEFAULT_SITE_TITLES,
   isAdminLoggedIn = false,
   isEditMode = false,
   onUpdateTitle,
 }) => {
   const canEdit = Boolean(isAdminLoggedIn && isEditMode && onUpdateTitle);
+  const [activeTab, setActiveTab] = useState<'send' | 'read'>('send');
   const [author, setAuthor] = useState('');
-  const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [postcardStyle, setPostcardStyle] = useState<PostcardStyle>('classic');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
+  const [poppingIdeaId, setPoppingIdeaId] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const selectedIdea = useMemo(
+    () => (selectedIdeaId ? ideas.find((item) => item.id === selectedIdeaId) || null : null),
+    [ideas, selectedIdeaId]
+  );
+
+  const handleCardLike = (e: React.MouseEvent, ideaId: string) => {
+    e.stopPropagation();
+    setPoppingIdeaId(ideaId);
+    void onLikeIdea?.(ideaId);
+    window.setTimeout(() => {
+      setPoppingIdeaId((prev) => (prev === ideaId ? null : prev));
+    }, 360);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validation = validateIdeaInput(title, content);
+    const validation = validateIdeaLetterContent(content);
     if (!validation.valid) {
-      setStatusMessage({ type: 'error', text: validation.error || 'Dữ liệu chưa hợp lệ.' });
+      setStatusMessage({ type: 'error', text: validation.error || 'Nội dung chưa hợp lệ.' });
       return;
     }
 
-    onSubmitIdea({
-      title: title.trim(),
-      content: content.trim(),
-      author: author.trim() || 'Người ghé tiệm giấu tên',
-      postcardStyle,
-    });
+    setIsSubmitting(true);
+    try {
+      const trimmedContent = content.trim();
+      await onSubmitIdea({
+        title: deriveIdeaTitle(trimmedContent),
+        content: trimmedContent,
+        author: author.trim() || 'Ẩn danh',
+        likes: 0,
+        adminComments: [],
+      });
 
-    setStatusMessage({
-      type: 'success',
-      text: 'Bưu thiếp động vật của bạn đã được gửi tới hộp thư của em Seally!',
-    });
-    setAuthor('');
-    setTitle('');
-    setContent('');
-    setTimeout(() => setStatusMessage(null), 4000);
-  };
-
-  const postcardThemeMap: Record<
-    PostcardStyle,
-    {
-      label: string;
-      animalTag: string;
-      cardBg: string;
-      headerBg: string;
-      stampBg: string;
-      ink: string;
-      accent: string;
-      emoji: string;
-      motifs: string;
+      setStatusMessage({
+        type: 'success',
+        text: 'Đã gửi idea lên lá thư và lưu vào kho dữ liệu của tiệm!',
+      });
+      setAuthor('');
+      setContent('');
+      setTimeout(() => setStatusMessage(null), 4000);
+    } finally {
+      setIsSubmitting(false);
     }
-  > = {
-    classic: {
-      label: 'Rái Cá Biển',
-      animalTag: 'Seally Otter Postcard',
-      cardBg: 'bg-[#FFFDF9]',
-      headerBg: 'bg-[#E8F5FC]',
-      stampBg: 'bg-[#FFF0B3]',
-      ink: 'text-[#5C3A2E]',
-      accent: 'text-[#367ADF]',
-      emoji: '🦦',
-      motifs: '🐚 🫧 🌊',
-    },
-    botanical: {
-      label: 'Mèo Con Pastel',
-      animalTag: 'Mint Kitty Postcard',
-      cardBg: 'bg-[#F5FDF9]',
-      headerBg: 'bg-[#D7F7E9]',
-      stampBg: 'bg-[#FFE3EC]',
-      ink: 'text-[#5C3A2E]',
-      accent: 'text-[#2B7A5E]',
-      emoji: '🐱',
-      motifs: '🐾 🌿 🌸',
-    },
-    starlight: {
-      label: 'Thỏ Trắng Mây',
-      animalTag: 'Fluffy Bunny Postcard',
-      cardBg: 'bg-[#F4F8FF]',
-      headerBg: 'bg-[#DCEBFF]',
-      stampBg: 'bg-[#EAE0FF]',
-      ink: 'text-[#5C3A2E]',
-      accent: 'text-[#4E6FA3]',
-      emoji: '🐰',
-      motifs: '🥕 ☁️ ✨',
-    },
   };
-
-  const activeCardTheme = postcardThemeMap[postcardStyle];
 
   return (
     <div className="space-y-4 animate-fade-in">
-      <div className="p-4 rounded-[24px] bg-[#FFFDF9]/95 lineless-card">
-        <div className="flex items-center gap-2">
-          <Feather className="w-5 h-5 text-[#367ADF] shrink-0" />
+      {canEdit && (
+        <div className="p-4 rounded-[24px] bg-[#FFFDF9]/95 lineless-card">
+          <div className="flex items-center gap-2">
+            <Feather className="w-5 h-5 text-[#367ADF] shrink-0" />
+            <EditableTitle
+              as="h2"
+              value={titles.panelIdeaTitle}
+              onSave={(val) => onUpdateTitle?.('panelIdeaTitle', val)}
+              isEditable={canEdit}
+              editLabel="tiêu đề Góp Idea"
+              className="font-display text-xl sm:text-2xl font-extrabold text-[#5C3A2E]"
+            />
+          </div>
           <EditableTitle
-            as="h2"
-            value={titles.panelIdeaTitle}
-            onSave={(val) => onUpdateTitle?.('panelIdeaTitle', val)}
+            as="p"
+            value={titles.panelIdeaSubtitle}
+            onSave={(val) => onUpdateTitle?.('panelIdeaSubtitle', val)}
             isEditable={canEdit}
-            editLabel="tiêu đề Góp Idea"
-            className="font-display text-xl sm:text-2xl font-extrabold text-[#5C3A2E]"
+            editLabel="mô tả Góp Idea"
+            className="text-xs font-handwriting text-[#7A4B3A]"
           />
-        </div>
-        <EditableTitle
-          as="p"
-          value={titles.panelIdeaSubtitle}
-          onSave={(val) => onUpdateTitle?.('panelIdeaSubtitle', val)}
-          isEditable={canEdit}
-          editLabel="mô tả Góp Idea"
-          className="text-xs font-handwriting text-[#7A4B3A]"
-        />
-      </div>
-
-      {statusMessage && (
-        <div
-          className={`p-3.5 rounded-2xl text-xs font-body font-bold flex items-start gap-2 lineless-card ${
-            statusMessage.type === 'success'
-              ? 'bg-[#D7F7E9] text-[#2B6E53]'
-              : 'bg-[#FFE0EB] text-[#B02F57]'
-          }`}
-        >
-          {statusMessage.type === 'success' ? (
-            <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          )}
-          <span>{statusMessage.text}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Postcard Input Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-6 min-w-0 w-full p-4 rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-3 text-[#5C3A2E]"
+      {/* 2 Tabs: Gửi idea & Đọc idea */}
+      <div
+        role="tablist"
+        aria-label="Khu vực bưu thiếp góp idea"
+        className="flex items-center justify-center gap-2.5 flex-wrap"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'send'}
+          onClick={() => setActiveTab('send')}
+          className={`min-h-[44px] px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-2 cursor-pointer transition-all lineless-btn ${
+            activeTab === 'send'
+              ? 'bg-[#FF9EC7] text-[#5C3A2E] ring-2 ring-[#FFFDF9]'
+              : 'bg-[#FFFDF9]/95 text-[#7A4B3A] hover:bg-[#FFF0B3]'
+          }`}
         >
-          <div>
-            <label className="block text-xs font-body font-bold mb-1.5">
-              Chọn mẫu bưu thiếp động vật
-            </label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['classic', 'botanical', 'starlight'] as PostcardStyle[]).map((styleKey) => (
-                <button
-                  key={styleKey}
-                  type="button"
-                  onClick={() => setPostcardStyle(styleKey)}
-                  className={`py-2 px-1.5 rounded-2xl text-[11px] sm:text-xs font-display font-bold cursor-pointer transition-all lineless-btn flex flex-col items-center gap-0.5 ${
-                    postcardStyle === styleKey
-                      ? 'bg-[#FFE885] text-[#5C3A2E] ring-2 ring-[#FF9EC7]/60'
-                      : 'bg-[#F2FAFF] text-[#7A4B3A] hover:bg-[#FFFDF9]'
-                  }`}
-                >
-                  <span className="text-base leading-none">{postcardThemeMap[styleKey].emoji}</span>
-                  <span className="truncate max-w-full">{postcardThemeMap[styleKey].label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <Feather className="w-4 h-4 shrink-0" />
+          <span>Gửi idea</span>
+        </button>
 
-          <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Tên người gửi (Tùy chọn)
-            </label>
-            <input
-              type="text"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder="VD: Cá con đáng yêu, Khách quen..."
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Tiêu đề ý tưởng *
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="VD: Kịch bản tiệc trà, Thêm nhân vật..."
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Nội dung lời nhắn / Ý tưởng *
-            </label>
-            <textarea
-              rows={4}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Viết ý tưởng hoặc lời nhắn lên bưu thiếp..."
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] text-[#5C3A2E] text-xs font-display font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors lineless-btn"
-          >
-            <Mail className="w-4 h-4" />
-            <span>Gửi Bưu Thiếp Động Vật</span>
-          </button>
-        </form>
-
-        {/* Live Animal Postcard Preview (Lineless pastel card with strict word-wrap) */}
-        <div className="lg:col-span-6 min-w-0 w-full">
-          <div
-            className={`relative w-full min-w-0 overflow-hidden rounded-[26px] p-4 sm:p-5 lineless-card transition-colors duration-300 min-h-[300px] flex flex-col justify-between ${activeCardTheme.cardBg} ${activeCardTheme.ink}`}
-          >
-            {/* Cute Lineless Animal Postage Stamp */}
-            <div
-              className={`absolute top-4 right-4 w-14 h-16 rounded-2xl ${activeCardTheme.stampBg} flex flex-col items-center justify-center text-center rotate-3 p-1 shadow-xs`}
-            >
-              <AnimalPostcardIllustration styleKey={postcardStyle} />
-              <span className="text-[7px] font-display font-extrabold uppercase tracking-wider mt-0.5">
-                POSTCARD
-              </span>
-            </div>
-
-            <div className="space-y-3 min-w-0 w-full">
-              <div className={`p-3 pr-16 rounded-2xl ${activeCardTheme.headerBg} min-w-0`}>
-                <span
-                  className={`block text-[10px] font-display font-bold uppercase tracking-widest ${activeCardTheme.accent} truncate`}
-                >
-                  {activeCardTheme.emoji} {activeCardTheme.animalTag}
-                </span>
-                <h3
-                  className="font-display font-extrabold text-base sm:text-lg mt-0.5 text-[#5C3A2E] whitespace-pre-wrap break-words"
-                  style={{ wordWrap: 'break-word', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}
-                >
-                  {title.trim() || 'Tiêu đề bưu thiếp...'}
-                </h3>
-              </div>
-
-              <div className="min-w-0 w-full rounded-2xl bg-[#FFFDF9]/65 p-3">
-                <p
-                  className="font-handwriting text-sm sm:text-base leading-relaxed min-h-[120px] text-[#5C3A2E] whitespace-pre-wrap break-words"
-                  style={{ wordWrap: 'break-word', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}
-                >
-                  {content.trim() ||
-                    'Nội dung bạn viết bên cạnh sẽ hiện ngay lên tấm bưu thiếp động vật xinh xắn này và tự động xuống dòng gọn gàng...'}
-                </p>
-              </div>
-            </div>
-
-            <div
-              className={`pt-2.5 mt-3 px-3 py-2 rounded-2xl ${activeCardTheme.headerBg} flex flex-wrap items-center justify-between gap-2 text-xs font-handwriting text-[#7A4B3A] min-w-0`}
-            >
-              <span className="shrink-0">
-                {activeCardTheme.motifs} · {activeCardTheme.label}
-              </span>
-              <span
-                className="min-w-0 break-words"
-                style={{ wordWrap: 'break-word', overflowWrap: 'anywhere' }}
-              >
-                Người gửi:{' '}
-                <strong className="font-display text-[#5C3A2E]">{author.trim() || 'Ẩn danh'}</strong>
-              </span>
-            </div>
-          </div>
-        </div>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'read'}
+          onClick={() => {
+            setActiveTab('read');
+            void onRefreshIdeas?.();
+          }}
+          className={`min-h-[44px] px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-2 cursor-pointer transition-all lineless-btn ${
+            activeTab === 'read'
+              ? 'bg-[#9EC5FE] text-[#5C3A2E] ring-2 ring-[#FFFDF9]'
+              : 'bg-[#FFFDF9]/95 text-[#7A4B3A] hover:bg-[#E8F5FC]'
+          }`}
+        >
+          <Mail className="w-4 h-4 shrink-0" />
+          <span>Đọc idea ({ideas.length})</span>
+        </button>
       </div>
+
+      {activeTab === 'send' ? (
+        <div className="w-full max-w-[490px] mx-auto space-y-3">
+          {statusMessage && (
+            <div
+              className={`p-3.5 rounded-2xl text-xs font-body font-bold flex items-start gap-2 lineless-card ${
+                statusMessage.type === 'success'
+                  ? 'bg-[#D7F7E9] text-[#2B6E53]'
+                  : 'bg-[#FFE0EB] text-[#B02F57]'
+              }`}
+            >
+              {statusMessage.type === 'success' ? (
+                <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              )}
+              <span>{statusMessage.text}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {/* Blank White Lace-Bordered Letter Frame */}
+            <div className="relative w-full aspect-[1064/1428] select-none drop-shadow-[0_12px_28px_rgba(92,58,46,0.14)]">
+              <img
+                src="/assets/aistudio/lace-letter-blank.png"
+                alt="Khung thư viền ren trắng"
+                draggable={false}
+                className="w-full h-full object-contain pointer-events-none select-none"
+              />
+
+              {/* Editable Blank Paper Interior */}
+              <div className="absolute top-[20.5%] bottom-[13%] left-[17%] right-[17%] flex flex-col justify-between gap-2 select-text">
+                <textarea
+                  aria-label="Nội dung idea gửi lên lá thư"
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  placeholder="Viết idea của bạn vào đây..."
+                  maxLength={5000}
+                  className="w-full flex-1 min-h-0 resize-none bg-transparent text-[#5C3A2E] placeholder-[#9B7B6F]/55 font-handwriting text-sm sm:text-base leading-relaxed outline-none p-1.5 sm:p-2 rounded-lg focus:bg-[#FFFDF9]/45 transition-colors"
+                />
+
+                <div className="pr-[21%] pt-1">
+                  <input
+                    type="text"
+                    aria-label="Tên người gửi (nếu muốn)"
+                    value={author}
+                    onChange={(e) => setAuthor(e.target.value)}
+                    placeholder="Tên bạn (nếu muốn)..."
+                    maxLength={120}
+                    className="w-full bg-transparent border-b border-dashed border-[#C7B3AA]/75 focus:border-[#5C3A2E] text-[#5C3A2E] placeholder-[#9B7B6F]/60 font-handwriting text-xs sm:text-sm outline-none py-1 px-1"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[44px] py-2.5 px-5 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] disabled:opacity-60 text-[#5C3A2E] text-sm font-display font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors lineless-btn active:scale-95"
+            >
+              <Mail className="w-4 h-4 shrink-0" />
+              <span>{isSubmitting ? 'Đang gửi...' : 'Gửi idea'}</span>
+            </button>
+          </form>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-[20px] bg-[#FFFDF9]/95 lineless-card">
+            <div>
+              <span className="text-xs sm:text-sm font-display font-bold text-[#5C3A2E]">
+                Tất cả idea đã gửi ({ideas.length})
+              </span>
+              <span className="block text-[11px] font-handwriting text-[#7A4B3A]">
+                Bấm vào từng lá thư nhỏ để phóng to, thả tim &amp; xem bình luận của chủ web
+              </span>
+            </div>
+            {onRefreshIdeas && (
+              <button
+                type="button"
+                onClick={() => void onRefreshIdeas()}
+                disabled={isRefreshingIdeas}
+                className="px-3 py-1.5 rounded-xl bg-[#E8F5FC] hover:bg-[#CFE4FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn disabled:opacity-60 shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingIdeas ? 'animate-spin' : ''}`} />
+                <span>{isRefreshingIdeas ? 'Đang tải...' : 'Tải mới'}</span>
+              </button>
+            )}
+          </div>
+
+          {ideas.length === 0 ? (
+            <div className="p-8 text-center rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-3">
+              <Mail className="w-8 h-8 mx-auto text-[#8ECAE6]" />
+              <p className="font-display text-sm sm:text-base font-bold text-[#5C3A2E]">
+                Chưa có idea nào được gửi lên thư viện.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('send')}
+                className="px-4 py-2 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] text-[#5C3A2E] text-xs font-display font-extrabold inline-flex items-center gap-1.5 cursor-pointer lineless-btn"
+              >
+                <Feather className="w-3.5 h-3.5" />
+                <span>Viết idea đầu tiên</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {ideas.map((idea) => {
+                const likesCount = Math.max(0, Math.floor(Number(idea.likes) || 0));
+                const ownerCommentCount = Array.isArray(idea.adminComments)
+                  ? idea.adminComments.length
+                  : 0;
+                const isLiked = likedIdeaIds.includes(idea.id);
+                const isPopping = poppingIdeaId === idea.id;
+
+                return (
+                  <article
+                    key={idea.id}
+                    data-testid="idea-compact-card"
+                    data-idea-id={idea.id}
+                    className="rounded-[22px] bg-[#FFFDF9]/95 lineless-card p-3.5 flex flex-col justify-between gap-2.5 text-[#5C3A2E] hover:-translate-y-0.5 transition-transform"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIdeaId(idea.id)}
+                      aria-label={`Mở phóng to thư idea từ ${idea.author?.trim() || 'Ẩn danh'}`}
+                      className="w-full text-left space-y-2 rounded-2xl p-2 bg-[#FFF8FB] hover:bg-[#FFF0F6] transition-colors cursor-pointer group"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-display font-bold text-[#7A4B3A]">
+                        <span className="truncate">💌 {idea.author?.trim() || 'Ẩn danh'}</span>
+                        <span className="inline-flex items-center gap-1 text-[10px] text-[#367ADF] opacity-85 group-hover:opacity-100 shrink-0">
+                          <Maximize2 className="w-3 h-3" />
+                          <span>Đọc to</span>
+                        </span>
+                      </div>
+                      <p className="font-handwriting text-xs sm:text-sm leading-relaxed text-[#5C3A2E] line-clamp-3 break-words">
+                        {idea.content}
+                      </p>
+                    </button>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E8DCE8]/70 text-xs">
+                      <span className="text-[10px] font-body text-[#7A4B3A] truncate">
+                        {new Date(idea.createdAt || Date.now()).toLocaleDateString('vi-VN')}
+                      </span>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => handleCardLike(e, idea.id)}
+                          data-testid={`idea-card-like-btn-${idea.id}`}
+                          aria-pressed={isLiked}
+                          aria-label={
+                            isLiked
+                              ? `Đã tim cho idea của ${idea.author?.trim() || 'Ẩn danh'} (${likesCount} tim). Bấm lại để bỏ tim`
+                              : `Thả tim cho idea của ${idea.author?.trim() || 'Ẩn danh'} (${likesCount} tim)`
+                          }
+                          className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-display font-extrabold flex items-center gap-1 cursor-pointer lineless-btn active:scale-95 transition-colors ${
+                            isLiked
+                              ? 'bg-[#FF9EC7] hover:bg-[#FF89BC] text-[#5C3A2E]'
+                              : 'bg-[#FFF2F7] hover:bg-[#FFD6E7] text-[#5C3A2E] border border-[#F5C5D8]/80'
+                          }`}
+                        >
+                          <Heart
+                            className={`w-3.5 h-3.5 ${
+                              isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#C86B8B] fill-transparent'
+                            } ${isPopping ? 'animate-heart-pop' : ''}`}
+                          />
+                          <span className="tabular-nums">{likesCount}</span>
+                          <span className="hidden sm:inline">{isLiked ? 'Đã tim' : 'Tim'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIdeaId(idea.id)}
+                          aria-label={`Xem bình luận chủ web (${ownerCommentCount})`}
+                          className="min-h-[34px] px-2.5 py-1 rounded-xl bg-[#E8F5FC] hover:bg-[#CFE4FF] text-[#367ADF] text-[11px] font-display font-extrabold flex items-center gap-1 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span className="tabular-nums">{ownerCommentCount}</span>
+                        </button>
+
+                        {isAdminLoggedIn && onDeleteIdea && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteIdea(idea.id)}
+                            title="Admin: Xóa idea này"
+                            aria-label="Xóa idea"
+                            className="min-h-[34px] p-2 rounded-xl bg-[#FFD6E7] hover:bg-[#FF6B9E] hover:text-white text-[#5C3A2E] transition-colors cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      <IdeaDetailModal
+        idea={selectedIdea}
+        isLiked={selectedIdea ? likedIdeaIds.includes(selectedIdea.id) : false}
+        onClose={() => setSelectedIdeaId(null)}
+        onLikeIdea={(id) => onLikeIdea?.(id)}
+        onCommentIdea={(id, text, commentAuthor) =>
+          onCommentIdea
+            ? onCommentIdea(id, text, commentAuthor)
+            : { ok: false, error: 'Chưa kết nối lưu bình luận.' }
+        }
+        isAdminLoggedIn={isAdminLoggedIn}
+        onAdminUnlock={onAdminUnlock}
+      />
     </div>
   );
 };

@@ -51,12 +51,12 @@ export const DEFAULT_SITE_TITLES: SiteTitles = {
   panelRoleplayMachineTitle: 'Máy Quay Kịch Bản Bí Ẩn',
   panelHoanoTitle: 'Họa Nô · Gửi Tranh Dễ Thương',
   panelHoanoSubtitle:
-    'Gửi tranh từ máy hoặc dán link ảnh · Tranh gửi lên sẽ ở trạng thái "Đang chờ duyệt" trước khi vào Kho Ảnh',
+    'Tải tệp ảnh tranh từ thiết bị · Tranh gửi lên sẽ ở trạng thái "Đang chờ duyệt" trước khi vào Kho Ảnh',
   panelKhoanhTitle: 'Kho Ảnh · Bộ Sưu Tập Đã Duyệt',
   panelKhoanhSubtitle:
     'Bấm vào tên nhân vật để mở bộ sưu tập tranh đã được Admin duyệt ({count} tác phẩm)',
-  panelIdeaTitle: 'Góp Idea · Bưu Thiếp Động Vật',
-  panelIdeaSubtitle: 'Chọn mẫu bưu thiếp động vật dễ thương và gửi lời nhắn góp ý tưởng cho cửa tiệm',
+  panelIdeaTitle: 'Góp Idea · Bưu Thiếp Ren Trắng',
+  panelIdeaSubtitle: 'Viết trực tiếp nội dung lên lá thư viền ren trống hoặc đọc idea từ mọi người',
   panelNotesTitle: 'Sổ Tay · Sth about char',
   panelNotesSubtitle:
     'Bấm vào từng ô vuông nhân vật để xem danh sách tiêu đề bài viết của nhân vật đó',

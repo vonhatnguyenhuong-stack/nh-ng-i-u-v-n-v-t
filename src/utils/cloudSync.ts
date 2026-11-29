@@ -1,4 +1,4 @@
-import { AquariumSyncPayload, AquariumSyncSnapshot, PlaylistItem } from '../types';
+import { AquariumSyncPayload, AquariumSyncSnapshot, IdeaSubmission, PlaylistItem } from '../types';
 import { mergeSiteTitles } from './titles';
 import { ADMIN_DEFAULT_PASSWORD, normalizePartnersList } from './logic';
 import { createDefaultWebMusic, hydrateDefaultPreviews } from './defaultPlaylist';
@@ -6,6 +6,7 @@ import { createDefaultWebMusic, hydrateDefaultPreviews } from './defaultPlaylist
 export const SYNC_ENDPOINT_STORAGE_KEY = 'fb_cloud_sync_endpoint';
 export const SYNC_LAST_UPDATED_KEY = 'fb_cloud_sync_updated_at';
 export const SYNC_DEVICE_ID_KEY = 'fb_sync_device_id';
+export const VISITOR_ID_STORAGE_KEY = 'fb_visitor_id';
 export const DEFAULT_SYNC_ENDPOINT = '/api/sync';
 
 export interface CloudSyncStatus {
@@ -37,6 +38,18 @@ export function getOrCreateDeviceId(): string {
     return generated;
   } catch {
     return 'web_device';
+  }
+}
+
+export function getOrCreateVisitorId(): string {
+  try {
+    const existing = localStorage.getItem(VISITOR_ID_STORAGE_KEY)?.trim();
+    if (existing && existing.length >= 4) return existing;
+    const generated = `vis_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(VISITOR_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return 'vis_browser_default';
   }
 }
 
@@ -232,7 +245,7 @@ export async function pushGuestEventToCloud(
   event:
     | { type: 'artwork'; item: Record<string, unknown> }
     | { type: 'idea'; item: Record<string, unknown> }
-    | { type: 'like'; characterId: string }
+    | { type: 'like'; characterId: string; desiredLiked?: boolean; visitorId?: string }
     | { type: 'comment'; characterId: string; comment: Record<string, unknown> }
 ): Promise<boolean> {
   if (!isBrowserOnline()) return false;
@@ -253,3 +266,146 @@ export async function pushGuestEventToCloud(
     return false;
   }
 }
+
+export async function toggleCharacterLikeInCloud(
+  characterId: string,
+  desiredLiked: boolean
+): Promise<{ ok: boolean; liked?: boolean; likes?: number }> {
+  if (!isBrowserOnline()) return { ok: false };
+  const endpoint = getConfiguredSyncEndpoint();
+  if (endpoint !== DEFAULT_SYNC_ENDPOINT) return { ok: false };
+  try {
+    const res = await fetch('/api/sync/guest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'toggle-character-like',
+        characterId,
+        desiredLiked,
+        visitorId: getOrCreateVisitorId(),
+      }),
+    });
+    if (!res.ok) return { ok: false };
+    const json = (await res.json()) as {
+      ok?: boolean;
+      liked?: boolean;
+      likes?: number;
+      updatedAt?: number;
+    };
+    if (json.updatedAt) setLastLocalSyncTimestamp(json.updatedAt);
+    return { ok: Boolean(json.ok), liked: json.liked, likes: json.likes };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function fetchIdeasFromCloud(): Promise<IdeaSubmission[] | null> {
+  if (!isBrowserOnline()) return null;
+  try {
+    const res = await fetch('/api/ideas', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { ok?: boolean; ideas?: IdeaSubmission[] };
+    if (!json.ok || !Array.isArray(json.ideas)) return null;
+    return json.ideas;
+  } catch {
+    return null;
+  }
+}
+
+export async function postIdeaToCloud(idea: IdeaSubmission): Promise<boolean> {
+  if (!isBrowserOnline()) return false;
+  try {
+    const res = await fetch('/api/ideas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(idea),
+    });
+    if (!res.ok) return false;
+    const json = (await res.json()) as { ok?: boolean };
+    return Boolean(json.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteIdeaFromCloud(
+  id: string,
+  adminPasscode: string = ADMIN_DEFAULT_PASSWORD
+): Promise<boolean> {
+  if (!isBrowserOnline()) return false;
+  try {
+    const res = await fetch(`/api/ideas/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { 'x-admin-code': adminPasscode },
+    });
+    if (!res.ok) return false;
+    const json = (await res.json()) as { ok?: boolean };
+    return Boolean(json.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function likeIdeaInCloud(
+  id: string,
+  fallbackIdea?: IdeaSubmission,
+  desiredLiked: boolean = true
+): Promise<IdeaSubmission | null> {
+  if (!isBrowserOnline()) return null;
+  try {
+    const res = await fetch(`/api/ideas/${encodeURIComponent(id)}/like`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        visitorId: getOrCreateVisitorId(),
+        desiredLiked,
+        ...(fallbackIdea ? { fallbackIdea } : {}),
+      }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { ok?: boolean; idea?: IdeaSubmission };
+    return json.ok && json.idea ? json.idea : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function commentIdeaInCloud(
+  id: string,
+  author: string,
+  content: string,
+  adminPasscode: string = ADMIN_DEFAULT_PASSWORD,
+  fallbackIdea?: IdeaSubmission
+): Promise<{ ok: boolean; idea?: IdeaSubmission; error?: string }> {
+  if (!isBrowserOnline()) return { ok: false, error: 'Offline' };
+  try {
+    const res = await fetch(`/api/ideas/${encodeURIComponent(id)}/comment`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-code': adminPasscode,
+      },
+      body: JSON.stringify({
+        author,
+        content,
+        ...(fallbackIdea ? { fallbackIdea } : {}),
+      }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      idea?: IdeaSubmission;
+      error?: string;
+    };
+    if (!res.ok || !json.ok) {
+      return { ok: false, error: json.error || `HTTP ${res.status}` };
+    }
+    return { ok: true, idea: json.idea };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Network error' };
+  }
+}
+

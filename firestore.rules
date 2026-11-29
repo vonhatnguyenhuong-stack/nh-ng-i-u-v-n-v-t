@@ -187,8 +187,25 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isPublicLikeAction() {
-      return incoming().likes == existing().likes + 1;
+    function isValidLikeReceipt(data, userId) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.createdAt == request.time;
+    }
+
+    function isPublicLikeAction(characterId) {
+      return (
+        incoming().likes == existing().likes + 1 &&
+        !exists(/databases/$(database)/documents/characters/$(characterId)/likes/$(request.auth.uid)) &&
+        existsAfter(/databases/$(database)/documents/characters/$(characterId)/likes/$(request.auth.uid))
+      ) || (
+        existing().likes >= 1 &&
+        incoming().likes == existing().likes - 1 &&
+        exists(/databases/$(database)/documents/characters/$(characterId)/likes/$(request.auth.uid)) &&
+        !existsAfter(/databases/$(database)/documents/characters/$(characterId)/likes/$(request.auth.uid))
+      );
     }
 
     function isPublicCommentAction() {
@@ -252,16 +269,45 @@ service cloud.firestore {
     }
 
     function isValidIdeaSubmission(data) {
-      return data.keys().hasAll(['id', 'title', 'content', 'authorUid', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'title', 'content', 'author', 'postcardStyle', 'authorUid', 'clientCreatedAt', 'createdAt']) &&
+      return data.keys().hasAll(['id', 'title', 'content', 'isPublic', 'authorUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'title', 'content', 'author', 'postcardStyle', 'likes', 'adminComments', 'isPublic', 'authorUid', 'clientCreatedAt', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
         data.content is string && data.content.size() >= 1 && data.content.size() <= 5000 &&
         isOptionalString(data, 'author', 120) &&
         (!('postcardStyle' in data) || (data.postcardStyle in ['classic', 'botanical', 'starlight'])) &&
+        (!('likes' in data) || (data.likes is int && data.likes >= 0 && data.likes <= 100000000)) &&
+        (!('adminComments' in data) || (
+          data.adminComments is list &&
+          data.adminComments.size() <= 100 &&
+          (data.adminComments.size() == 0 || (
+            data.adminComments[0] is map &&
+            data.adminComments[0].author is string && data.adminComments[0].author.size() <= 100 &&
+            data.adminComments[0].content is string && data.adminComments[0].content.size() <= 2000
+          ))
+        )) &&
+        data.isPublic is bool &&
         isValidId(data.authorUid) &&
         (!('clientCreatedAt' in data) || (data.clientCreatedAt is number && data.clientCreatedAt >= 0)) &&
-        data.createdAt is timestamp;
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isPublicIdeaLikeAction(ideaId) {
+      return incoming().likes is int && (
+        (
+          incoming().likes == (('likes' in existing() && existing().likes is int) ? existing().likes + 1 : 1) &&
+          !exists(/databases/$(database)/documents/submittedIdeas/$(ideaId)/likes/$(request.auth.uid)) &&
+          existsAfter(/databases/$(database)/documents/submittedIdeas/$(ideaId)/likes/$(request.auth.uid))
+        ) || (
+          'likes' in existing() &&
+          existing().likes is int &&
+          existing().likes >= 1 &&
+          incoming().likes == existing().likes - 1 &&
+          exists(/databases/$(database)/documents/submittedIdeas/$(ideaId)/likes/$(request.auth.uid)) &&
+          !existsAfter(/databases/$(database)/documents/submittedIdeas/$(ideaId)/likes/$(request.auth.uid))
+        )
+      );
     }
 
     // ------------------------------------------------------------------
@@ -388,10 +434,28 @@ service cloud.firestore {
             'clientCreatedAt',
             'updatedAt'
           ])) ||
-          (isEmailVerified() && isPublicLikeAction() && incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'updatedAt'])) ||
+          (isEmailVerified() && isPublicLikeAction(characterId) && incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'updatedAt'])) ||
           (isEmailVerified() && isPublicCommentAction() && incoming().diff(existing()).affectedKeys().hasOnly(['comments', 'updatedAt']))
         );
       allow delete: if isAdmin() && isValidId(characterId);
+
+      match /likes/{userId} {
+        allow get: if isValidId(characterId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isEmailVerified() &&
+          isValidId(characterId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidLikeReceipt(incoming(), userId) &&
+          getAfter(/databases/$(database)/documents/characters/$(characterId)).data.likes ==
+            get(/databases/$(database)/documents/characters/$(characterId)).data.likes + 1;
+        allow delete: if isEmailVerified() &&
+          isValidId(characterId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          get(/databases/$(database)/documents/characters/$(characterId)).data.likes >= 1 &&
+          getAfter(/databases/$(database)/documents/characters/$(characterId)).data.likes ==
+            get(/databases/$(database)/documents/characters/$(characterId)).data.likes - 1;
+      }
     }
 
     // Public roleplay scenarios
@@ -493,17 +557,52 @@ service cloud.firestore {
       allow delete: if isValidId(artworkId) && (isAdmin() || isSignedOwner(existing().authorUid));
     }
 
-    // Submitted postcard ideas (private to author and admin)
+    // Community postcard ideas (readable publicly when isPublic == true, or by author/admin)
     match /submittedIdeas/{ideaId} {
-      allow get: if isValidId(ideaId) && (isAdmin() || isSignedOwner(existing().authorUid));
-      allow list: if isBootstrapAdmin() || (isEmailVerified() && existing().authorUid == request.auth.uid);
+      allow get: if isValidId(ideaId) && (existing().isPublic == true || isAdmin() || isSignedOwner(existing().authorUid));
+      allow list: if existing().isPublic == true || isBootstrapAdmin() || (isEmailVerified() && existing().authorUid == request.auth.uid);
       allow create: if isEmailVerified() &&
         isValidId(ideaId) &&
         isValidIdeaSubmission(incoming()) &&
         incoming().id == ideaId &&
         incoming().authorUid == request.auth.uid &&
+        (!('likes' in incoming()) || incoming().likes == 0) &&
+        (!('adminComments' in incoming()) || incoming().adminComments.size() == 0 || isAdmin()) &&
         incoming().createdAt == request.time;
+      allow update: if isValidId(ideaId) &&
+        isValidIdeaSubmission(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['adminComments', 'likes', 'updatedAt'])) ||
+          (isEmailVerified() && isPublicIdeaLikeAction(ideaId) && incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'updatedAt']))
+        );
       allow delete: if isAdmin() && isValidId(ideaId);
+
+      match /likes/{userId} {
+        allow get: if isValidId(ideaId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isEmailVerified() &&
+          isValidId(ideaId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidLikeReceipt(incoming(), userId) &&
+          getAfter(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data.likes ==
+            (('likes' in get(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data &&
+              get(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data.likes is int)
+              ? get(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data.likes + 1
+              : 1);
+        allow delete: if isEmailVerified() &&
+          isValidId(ideaId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          ('likes' in get(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data &&
+            get(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data.likes is int &&
+            get(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data.likes >= 1) &&
+          getAfter(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data.likes ==
+            get(/databases/$(database)/documents/submittedIdeas/$(ideaId)).data.likes - 1;
+      }
     }
   }
 }

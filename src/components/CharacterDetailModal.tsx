@@ -8,6 +8,7 @@ interface CharacterDetailModalProps {
   onClose: () => void;
   onOpenStory: () => void;
   onLike: (charId: string) => void;
+  isLiked?: boolean;
   isFavorite: boolean;
   onToggleFavorite: (charId: string) => void;
   onAddComment: (charId: string, author: string, content: string) => void;
@@ -21,6 +22,7 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
   onClose,
   onOpenStory,
   onLike,
+  isLiked = false,
   isFavorite,
   onToggleFavorite,
   onAddComment,
@@ -92,15 +94,20 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
             <div className="flex items-center justify-center gap-2.5 mt-3">
               <button
                 onClick={handleLikeClick}
-                aria-label="Thích nhân vật"
+                aria-pressed={isLiked}
+                aria-label={isLiked ? 'Bỏ tim nhân vật' : 'Thả tim nhân vật'}
                 className={`px-3.5 py-1.5 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 transition-all cursor-pointer lineless-btn ${
-                  isLikedRecently
-                    ? 'scale-105 bg-[#FF9EC7] text-[#5C3A2E]'
+                  isLiked
+                    ? 'bg-[#FF9EC7] hover:bg-[#FF89BC] text-[#5C3A2E]'
                     : 'bg-[#FFEFF5] hover:bg-[#FFDCEB] text-[#5C3A2E]'
-                }`}
+                } ${isLikedRecently ? 'scale-105' : ''}`}
               >
-                <Heart className="w-3.5 h-3.5 fill-[#FF6B9E] text-[#FF6B9E]" />
-                <span>Thích · {character.likes || 0}</span>
+                <Heart
+                  className={`w-3.5 h-3.5 ${
+                    isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#C86B8B] fill-transparent'
+                  }`}
+                />
+                <span>{isLiked ? 'Đã tim' : 'Thả tim'} · {character.likes || 0}</span>
               </button>
 
               <button
