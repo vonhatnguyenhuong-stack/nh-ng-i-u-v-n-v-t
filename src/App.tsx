@@ -2670,12 +2670,14 @@ export default function App() {
                         <CharacterList
                           characters={characters}
                           favoriteIds={favoriteIds}
+                          likedCharacterIds={likedCharacterIds}
                           defaultTags={defaultTags}
                           onSelectCharacter={(char) => {
                             setSelectedChar(char);
                             setIsCharDetailOpen(true);
                           }}
                           onToggleFavorite={handleToggleFavorite}
+                          onLikeCharacter={handleLikeCharacter}
                           onOpenAddChar={() => setIsAddCharModalOpen(true)}
                           onDeleteChar={(id, e) => {
                             e.stopPropagation();

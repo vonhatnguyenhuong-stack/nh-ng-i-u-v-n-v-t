@@ -378,13 +378,13 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
           }
           className={`inline-flex items-center justify-center gap-0.5 sm:gap-1 min-h-[19px] sm:min-h-[22px] px-1.5 sm:px-2 py-0.5 rounded-full text-[8.5px] sm:text-[10px] font-display font-extrabold cursor-pointer active:scale-90 transition-all ${
             isLiked
-              ? 'bg-[#FFE7F2] text-[#BD2A64] shadow-[0_2px_6px_rgba(224,53,116,0.24)]'
+              ? 'bg-[#CFE7FF] text-[#1D5499] shadow-[0_2px_6px_rgba(45,107,196,0.24)]'
               : 'bg-[#FFFDF9]/95 hover:bg-[#FFFFFF] text-[#234E85] shadow-[0_2px_6px_rgba(31,68,120,0.16)]'
           }`}
         >
           <Heart
             className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 transition-transform ${
-              isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#4C88D4] fill-transparent'
+              isLiked ? 'fill-[#3D86E0] text-[#235CAE]' : 'text-[#4C88D4] fill-transparent'
             } ${isPopping ? 'animate-heart-pop' : ''}`}
           />
           <span className="tabular-nums leading-none">{likesCount}</span>
@@ -529,12 +529,12 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
                             : `Thả tim cho ${char.name} (${likesCount} tim)`
                         }
                         className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full text-[9px] font-display font-extrabold cursor-pointer active:scale-90 transition-transform ${
-                          isLiked ? 'text-[#C82864]' : 'text-[#234E85]'
+                          isLiked ? 'text-[#1D5499]' : 'text-[#234E85]'
                         }`}
                       >
                         <Heart
                           className={`w-2.5 h-2.5 ${
-                            isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#4C88D4] fill-transparent'
+                            isLiked ? 'fill-[#3D86E0] text-[#235CAE]' : 'text-[#4C88D4] fill-transparent'
                           } ${isPopping ? 'animate-heart-pop' : ''}`}
                         />
                         <span className="tabular-nums">{likesCount}</span>

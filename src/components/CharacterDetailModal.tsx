@@ -98,13 +98,13 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
                 aria-label={isLiked ? 'Bỏ tim nhân vật' : 'Thả tim nhân vật'}
                 className={`px-3.5 py-1.5 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 transition-all cursor-pointer lineless-btn ${
                   isLiked
-                    ? 'bg-[#FF9EC7] hover:bg-[#FF89BC] text-[#5C3A2E]'
-                    : 'bg-[#FFEFF5] hover:bg-[#FFDCEB] text-[#5C3A2E]'
+                    ? 'bg-[#BFE0FF] hover:bg-[#A6D3FF] text-[#1D5499]'
+                    : 'bg-[#EEF6FF] hover:bg-[#DCEEFF] text-[#35649C]'
                 } ${isLikedRecently ? 'scale-105' : ''}`}
               >
                 <Heart
                   className={`w-3.5 h-3.5 ${
-                    isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#C86B8B] fill-transparent'
+                    isLiked ? 'fill-[#3D86E0] text-[#235CAE]' : 'text-[#5A97DF] fill-transparent'
                   }`}
                 />
                 <span>{isLiked ? 'Đã tim' : 'Thả tim'} · {character.likes || 0}</span>
@@ -237,7 +237,7 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
           <div className="p-4 rounded-[24px] bg-[#FFFDF9]/95 lineless-card">
               <div className="text-xs uppercase tracking-wider font-display font-bold text-[#5C3A2E] mb-2.5 flex items-center gap-1.5">
               <MessageCircle className="w-3.5 h-3.5 text-[#367ADF]" />
-              <span>LỜI NHẮN CHO BÉ CÁ ({character.comments?.length || 0})</span>
+              <span>ĐỂ LẠI LỜI NHẮN ({character.comments?.length || 0})</span>
             </div>
 
             <form onSubmit={handleCommentSubmit} className="space-y-2 mb-3.5">
@@ -251,7 +251,7 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Viết vài lời dễ thương cho bé cá..."
+                  placeholder="Viết vài lời dễ thương..."
                   value={commentContent}
                   onChange={(e) => setCommentContent(e.target.value)}
                   className="flex-1 px-3.5 py-2 rounded-2xl bg-[#F2FAFF] text-xs font-body outline-none focus:ring-2 focus:ring-[#8ECAE6]"
