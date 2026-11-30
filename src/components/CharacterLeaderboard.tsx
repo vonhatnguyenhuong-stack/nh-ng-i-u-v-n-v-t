@@ -12,48 +12,52 @@ interface CharacterLeaderboardProps {
 
 const WIIIISH_NAME_HALO: React.CSSProperties = {
   textShadow:
-    '-1px -1px 0 rgba(255,255,255,0.96), 1px -1px 0 rgba(255,255,255,0.96), -1px 1px 0 rgba(255,255,255,0.96), 1px 1px 0 rgba(255,255,255,0.96), 0 0 8px rgba(255,255,255,0.92), 0 2px 6px rgba(68,125,196,0.2)',
+    '-1.2px -1.2px 0 #FFFFFF, 1.2px -1.2px 0 #FFFFFF, -1.2px 1.2px 0 #FFFFFF, 1.2px 1.2px 0 #FFFFFF, 0 0 6px rgba(255,255,255,0.95), 0 2px 5px rgba(31,68,120,0.22)',
 };
 
 const RANK_HALO_STYLE: React.CSSProperties = {
   textShadow:
-    '0 0 5px rgba(255, 255, 255, 0.98), 0 1px 3px rgba(255, 255, 255, 0.96)',
+    '-1px -1px 0 #FFFFFF, 1px -1px 0 #FFFFFF, -1px 1px 0 #FFFFFF, 1px 1px 0 #FFFFFF, 0 0 5px rgba(255,255,255,0.95)',
 };
 
 const TOP_SCATTER_OFFSETS = [
-  '-translate-y-0.5 sm:-translate-y-2 -rotate-2',
-  'translate-y-0.5 sm:translate-y-1.5 rotate-1',
-  '-translate-y-0.5 sm:-translate-y-1.5 rotate-2',
+  '-translate-y-0.5 sm:-translate-y-1 -rotate-2',
+  'translate-y-0.5 sm:translate-y-1 rotate-1',
+  '-translate-y-0.5 sm:-translate-y-1 rotate-2',
 ];
 
 const BOTTOM_SCATTER_OFFSETS = [
   '-translate-y-0.5 sm:-translate-y-1 -rotate-2',
-  'translate-y-1 sm:translate-y-2.5 rotate-2',
-  '-translate-y-0.5 sm:-translate-y-1.5 -rotate-1',
-  'translate-y-1 sm:translate-y-2 rotate-2',
+  'translate-y-0.5 sm:translate-y-1.5 rotate-2',
+  '-translate-y-0.5 sm:-translate-y-1 -rotate-1',
+  'translate-y-0.5 sm:translate-y-1.5 rotate-2',
 ];
 
 /**
- * Leading curly spiral + tiny pink sparkle dot matching reference "Wiiiish" (IMG_0275)
+ * Leading curly spiral + tiny pastel sparkle matching reference "Wiiiish" (IMG_0275)
  */
 const WiiiishLeftSwirl: React.FC = () => (
   <svg
     viewBox="0 0 22 20"
     fill="none"
     aria-hidden="true"
-    className="w-2 h-2 sm:w-4 sm:h-4 shrink-0 sm:overflow-visible select-none"
+    className="w-2 h-2 sm:w-3.5 sm:h-3.5 shrink-0 sm:overflow-visible select-none drop-shadow-[0_1px_1.5px_rgba(255,255,255,0.95)]"
   >
-    {/* Tiny pink 4-point sparkle + micro dot */}
     <path
       d="M 4 5 L 5 7.2 L 7.2 8.2 L 5 9.2 L 4 11.4 L 3 9.2 L 0.8 8.2 L 3 7.2 Z"
-      fill="#F39EC4"
+      fill="#FF9ECA"
     />
-    <circle cx="2.5" cy="14.5" r="1.15" fill="#F8BDD8" />
-    {/* Soft sky-blue curly spiral hook */}
+    <circle cx="2.5" cy="14.5" r="1.2" fill="#FFFDF7" />
     <path
       d="M 19 13 C 15.5 14.5, 11 12.5, 11 8.5 C 11 5.2, 14.2 3.8, 16.5 5.4 C 18.2 6.6, 17.5 9.2, 15.3 9.2 C 14 9.2, 13.5 8, 14.3 7.2"
-      stroke="#5C9CE6"
-      strokeWidth="2.1"
+      stroke="#FFFFFF"
+      strokeWidth="3.6"
+      strokeLinecap="round"
+    />
+    <path
+      d="M 19 13 C 15.5 14.5, 11 12.5, 11 8.5 C 11 5.2, 14.2 3.8, 16.5 5.4 C 18.2 6.6, 17.5 9.2, 15.3 9.2 C 14 9.2, 13.5 8, 14.3 7.2"
+      stroke="#2B61AA"
+      strokeWidth="2"
       strokeLinecap="round"
     />
   </svg>
@@ -62,70 +66,76 @@ const WiiiishLeftSwirl: React.FC = () => (
 /**
  * Trailing curly spiral tail + pastel star & dots matching reference "Wiiiish" (IMG_0275)
  */
-const WiiiishRightSwirl: React.FC<{ starColor?: string }> = ({ starColor = '#F39EC4' }) => (
+const WiiiishRightSwirl: React.FC<{ starColor?: string }> = ({ starColor = '#FF9ECA' }) => (
   <svg
     viewBox="0 0 24 20"
     fill="none"
     aria-hidden="true"
-    className="w-2 h-2 sm:w-4 sm:h-4 shrink-0 sm:overflow-visible select-none"
+    className="w-2 h-2 sm:w-3.5 sm:h-3.5 shrink-0 sm:overflow-visible select-none drop-shadow-[0_1px_1.5px_rgba(255,255,255,0.95)]"
   >
-    {/* Soft sky-blue curly tail */}
     <path
       d="M 2 11 C 5.5 14.5, 11.5 14, 12.5 9.5 C 13.2 6.4, 10.2 4.6, 8 6.2 C 6.4 7.4, 7.2 9.8, 9.2 9.6"
-      stroke="#5C9CE6"
-      strokeWidth="2.1"
+      stroke="#FFFFFF"
+      strokeWidth="3.6"
       strokeLinecap="round"
     />
-    {/* Tiny pastel star accent */}
+    <path
+      d="M 2 11 C 5.5 14.5, 11.5 14, 12.5 9.5 C 13.2 6.4, 10.2 4.6, 8 6.2 C 6.4 7.4, 7.2 9.8, 9.2 9.6"
+      stroke="#2B61AA"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
     <polygon
       points="17,2.5 18.1,5 20.8,5.2 18.7,6.9 19.4,9.6 17,8.1 14.6,9.6 15.3,6.9 13.2,5.2 15.9,5"
       fill={starColor}
+      stroke="#FFFFFF"
+      strokeWidth="0.9"
+      strokeLinejoin="round"
       transform="rotate(10 17 6)"
     />
-    <circle cx="20.5" cy="12.5" r="1.2" fill="#8CC4F8" />
-    <circle cx="16.5" cy="15.5" r="0.95" fill="#F8BDD8" />
+    <circle cx="20.5" cy="12.5" r="1.25" fill="#FFFDF7" />
+    <circle cx="16.5" cy="15.5" r="1" fill="#FFD1E4" />
   </svg>
 );
 
 /**
- * Center "Most Loved" die-cut sticker wordmark tuned to harmonize with
- * the starry pastel aqua-mint & butter-cream watercolor background (IMG_0271)
- * and fluidly scaled to match its container across desktop & mobile.
+ * Compact, fluidly scaling "Most Loved" die-cut sticker wordmark tuned for
+ * sharp visibility against the pastel sky-blue cat-ear pattern (IMG_0277).
  */
 const MostLovedStickerBadge: React.FC = () => (
   <svg
     viewBox="0 0 380 172"
     fill="none"
     aria-hidden="true"
-    className="w-[clamp(165px,44%,328px)] h-auto select-none overflow-visible drop-shadow-[0_6px_14px_rgba(52,96,148,0.2)]"
+    className="w-[clamp(124px,36%,212px)] h-auto select-none overflow-visible drop-shadow-[0_4px_10px_rgba(31,68,120,0.22)]"
   >
     <defs>
-      <linearGradient id="mostMFillPastel" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#3B6FA9" />
-        <stop offset="55%" stopColor="#65A3E6" />
-        <stop offset="100%" stopColor="#35659B" />
+      <linearGradient id="mostMFillCat" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#2A5893" />
+        <stop offset="55%" stopColor="#4F8CD6" />
+        <stop offset="100%" stopColor="#264D80" />
       </linearGradient>
 
-      <linearGradient id="mostOstFillPastel" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#FFF0A8" />
-        <stop offset="52%" stopColor="#BCEEE0" />
-        <stop offset="100%" stopColor="#85C3FA" />
+      <linearGradient id="mostOstFillCat" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#FFF3B2" />
+        <stop offset="52%" stopColor="#FFD8EA" />
+        <stop offset="100%" stopColor="#A9DAFF" />
       </linearGradient>
 
-      <linearGradient id="lovedBaseGradPastel" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#FFFDF8" />
-        <stop offset="40%" stopColor="#C7E9FF" />
-        <stop offset="100%" stopColor="#85C4FA" />
+      <linearGradient id="lovedBaseGradCat" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#FFFDF9" />
+        <stop offset="42%" stopColor="#E6F4FF" />
+        <stop offset="100%" stopColor="#9ED3FF" />
       </linearGradient>
 
-      <pattern id="lovedPolkaDotsPastel" width="12" height="12" patternUnits="userSpaceOnUse">
-        <rect width="12" height="12" fill="url(#lovedBaseGradPastel)" />
-        <circle cx="3" cy="3" r="1.55" fill="#FFFFFF" opacity="0.78" />
-        <circle cx="9" cy="9" r="1.55" fill="#FFFFFF" opacity="0.78" />
+      <pattern id="lovedPolkaDotsCat" width="12" height="12" patternUnits="userSpaceOnUse">
+        <rect width="12" height="12" fill="url(#lovedBaseGradCat)" />
+        <circle cx="3" cy="3" r="1.55" fill="#FFFFFF" opacity="0.85" />
+        <circle cx="9" cy="9" r="1.55" fill="#FFFFFF" opacity="0.85" />
       </pattern>
 
-      <filter id="stickerWhiteRimPastel" x="-16%" y="-16%" width="132%" height="132%">
-        <feMorphology in="SourceAlpha" result="DILATED" operator="dilate" radius="5.2" />
+      <filter id="stickerWhiteRimCat" x="-16%" y="-16%" width="132%" height="132%">
+        <feMorphology in="SourceAlpha" result="DILATED" operator="dilate" radius="5.4" />
         <feFlood floodColor="#FFFFFF" result="WHITE" />
         <feComposite in="WHITE" in2="DILATED" operator="in" result="OUTLINE" />
         <feMerge>
@@ -135,22 +145,22 @@ const MostLovedStickerBadge: React.FC = () => (
       </filter>
     </defs>
 
-    <g filter="url(#stickerWhiteRimPastel)">
-      {/* Upper-left pastel star */}
+    <g filter="url(#stickerWhiteRimCat)">
+      {/* Upper-left buttercream star */}
       <polygon
         points="68,36 74,50 89,51 77,61 81,76 68,67 55,76 59,61 47,51 62,50"
-        fill="#7DB8F5"
-        stroke="#2E5686"
+        fill="#FFE68C"
+        stroke="#274E80"
         strokeWidth="2"
         strokeLinejoin="round"
         transform="rotate(-14 68 56)"
       />
 
-      {/* Lower-right pastel star */}
+      {/* Lower-right blush-pink star */}
       <polygon
         points="318,104 323,116 336,117 326,126 329,139 318,131 307,139 310,126 300,117 313,116"
-        fill="#F5A6CA"
-        stroke="#2E5686"
+        fill="#FFA8CF"
+        stroke="#274E80"
         strokeWidth="2"
         strokeLinejoin="round"
         transform="rotate(14 318 122)"
@@ -160,8 +170,8 @@ const MostLovedStickerBadge: React.FC = () => (
       <g transform="translate(242, 24) rotate(12)">
         <path
           d="M 10 56 C 8 36, 26 12, 54 6 C 63 4, 66 13, 57 21 C 49 28, 39 30, 34 31 C 49 31, 56 39, 48 47 C 41 54, 31 53, 25 52 C 35 56, 36 64, 27 67 C 18 70, 11 64, 10 56 Z"
-          fill="#FFFDF8"
-          stroke="#4A7EB8"
+          fill="#FFFDF9"
+          stroke="#3566A3"
           strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -170,7 +180,7 @@ const MostLovedStickerBadge: React.FC = () => (
         <path
           d="M 19 47 C 23 35, 34 24, 46 17"
           fill="none"
-          stroke="#91E0CB"
+          stroke="#7CB9F5"
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeDasharray="0.1 4.6"
@@ -185,8 +195,8 @@ const MostLovedStickerBadge: React.FC = () => (
           fontFamily="'Charm', 'Corinthia', cursive"
           fontWeight="700"
           fontSize="72"
-          fill="url(#mostMFillPastel)"
-          stroke="#2E5686"
+          fill="url(#mostMFillCat)"
+          stroke="#244978"
           strokeWidth="2.3"
           paintOrder="stroke fill"
           transform="rotate(-4 134 60)"
@@ -200,8 +210,8 @@ const MostLovedStickerBadge: React.FC = () => (
           fontWeight="800"
           fontSize="44"
           letterSpacing="0.2"
-          fill="url(#mostOstFillPastel)"
-          stroke="#2E5686"
+          fill="url(#mostOstFillCat)"
+          stroke="#244978"
           strokeWidth="3.8"
           strokeLinejoin="round"
           paintOrder="stroke fill"
@@ -219,8 +229,8 @@ const MostLovedStickerBadge: React.FC = () => (
         fontWeight="800"
         fontSize="64"
         letterSpacing="0.6"
-        fill="url(#lovedPolkaDotsPastel)"
-        stroke="#2E5686"
+        fill="url(#lovedPolkaDotsCat)"
+        stroke="#244978"
         strokeWidth="4.5"
         strokeLinejoin="round"
         paintOrder="stroke fill"
@@ -237,15 +247,15 @@ const MostLovedStickerBadge: React.FC = () => (
           height="36"
           rx="4"
           fill="#FFFDF9"
-          stroke="#7CB6EE"
+          stroke="#5991CF"
           strokeWidth="1.6"
         />
-        <path d="M 1 2 L 25 20 L 49 2" fill="#F2FAFF" stroke="#B6DBF7" strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M 1 34 L 18 20 M 49 34 L 32 20" stroke="#CFE7FA" strokeWidth="1.3" strokeLinecap="round" />
+        <path d="M 1 2 L 25 20 L 49 2" fill="#F2FAFF" stroke="#A6D2F7" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M 1 34 L 18 20 M 49 34 L 32 20" stroke="#C6E3FA" strokeWidth="1.3" strokeLinecap="round" />
         <path
           d="M 25 24.5 C 25 24.5, 19.5 21, 19.5 17.5 C 19.5 15.5, 21.3 14.3, 23 15.2 C 24 15.7, 24.6 16.5, 25 17.2 C 25.4 16.5, 26 15.7, 27 15.2 C 28.7 14.3, 30.5 15.5, 30.5 17.5 C 30.5 21, 25 24.5, 25 24.5 Z"
-          fill="#F9A8CB"
-          stroke="#4F7EB3"
+          fill="#FFA2CC"
+          stroke="#3E6FA8"
           strokeWidth="1.2"
           strokeLinejoin="round"
         />
@@ -254,7 +264,7 @@ const MostLovedStickerBadge: React.FC = () => (
   </svg>
 );
 
-const TAIL_STAR_COLORS = ['#F39EC4', '#89C4F8', '#F6CA6E', '#B5A8EA'];
+const TAIL_STAR_COLORS = ['#FF9ECA', '#FFE382', '#FFFFFF', '#FFD1E4'];
 
 export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
   characters,
@@ -299,14 +309,14 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
         <div
           key={`empty-slot-${rank}`}
           data-testid={`most-loved-empty-${rank}`}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1 ${offsetClass}`}
+          className={`flex flex-col items-center justify-center py-0.5 ${offsetClass}`}
         >
           <span
-            className="inline-flex items-center gap-1 text-[10px] font-display font-extrabold text-[#3E6BA1]/70 tabular-nums leading-none"
+            className="inline-flex items-center gap-0.5 text-[8.5px] sm:text-[10px] font-display font-extrabold text-[#244D80]/75 tabular-nums leading-none"
             style={RANK_HALO_STYLE}
           >
             <span>{rank}</span>
-            <span className="font-wiiiish font-normal text-xs opacity-70">···</span>
+            <span className="font-wiiiish font-normal text-[10px] sm:text-xs opacity-75">···</span>
           </span>
         </div>
       );
@@ -322,18 +332,18 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
         key={char.id}
         data-testid={`podium-rank-${rank}`}
         data-character-id={char.id}
-        className={`flex flex-col items-center text-center gap-1 relative z-10 transition-transform duration-200 hover:-translate-y-0.5 ${offsetClass}`}
+        className={`flex flex-col items-center text-center gap-0.5 relative z-10 transition-transform duration-200 hover:-translate-y-0.5 ${offsetClass}`}
       >
         {/* Tiny rank number + Wiiiish-stylized curly character name (NO avatar) */}
         <button
           type="button"
           onClick={() => onSelectCharacter(char)}
           aria-label={`Xem hồ sơ ${char.name} (hạng ${rank})`}
-          className="group inline-flex items-center justify-center gap-[1px] sm:gap-1 max-w-full px-0.5 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E5686]"
+          className="group inline-flex items-center justify-center gap-[1px] sm:gap-1 max-w-full px-0.5 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244978]"
         >
           <span
             aria-label={`Hạng ${rank}`}
-            className="inline-flex items-center gap-[1px] sm:gap-0.5 text-[8.5px] sm:text-[11px] font-display font-extrabold text-[#2F5B90] tabular-nums leading-none shrink-0"
+            className="inline-flex items-center gap-[1px] text-[8px] sm:text-[9.5px] font-display font-extrabold text-[#1F477A] tabular-nums leading-none shrink-0"
             style={RANK_HALO_STYLE}
           >
             {rank === 1 && <Crown className="w-2 h-2 sm:w-2.5 sm:h-2.5 text-[#D08205] fill-[#FFE066]" />}
@@ -344,8 +354,8 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
 
           <h3
             title={char.name}
-            className={`font-wiiiish font-normal text-[#4685CF] group-hover:text-[#2F68B2] truncate leading-[1.35] py-0.5 transition-colors ${
-              isTopRow ? 'text-[11.5px] sm:text-[20px]' : 'text-[9.8px] sm:text-[18px]'
+            className={`font-wiiiish font-normal text-[#255799] group-hover:text-[#183E73] truncate leading-[1.28] py-0.5 transition-colors ${
+              isTopRow ? 'text-[10.5px] sm:text-[15.5px]' : 'text-[9.2px] sm:text-[14px]'
             }`}
             style={WIIIISH_NAME_HALO}
           >
@@ -366,15 +376,15 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
               ? `Bỏ tim cho ${char.name} (${likesCount} tim)`
               : `Thả tim cho ${char.name} (${likesCount} tim)`
           }
-          className={`inline-flex items-center justify-center gap-1 min-h-[24px] sm:min-h-[28px] px-2 py-0.5 rounded-full text-[10px] sm:text-[11.5px] font-display font-extrabold cursor-pointer active:scale-90 transition-all ${
+          className={`inline-flex items-center justify-center gap-0.5 sm:gap-1 min-h-[19px] sm:min-h-[22px] px-1.5 sm:px-2 py-0.5 rounded-full text-[8.5px] sm:text-[10px] font-display font-extrabold cursor-pointer active:scale-90 transition-all ${
             isLiked
-              ? 'bg-[#FFE7F2] text-[#BD2A64] shadow-[0_2px_7px_rgba(224,53,116,0.22)]'
-              : 'bg-[#FFFDF9]/92 hover:bg-[#FFFFFF] text-[#2F598B] shadow-[0_2px_7px_rgba(58,108,168,0.16)]'
+              ? 'bg-[#FFE7F2] text-[#BD2A64] shadow-[0_2px_6px_rgba(224,53,116,0.24)]'
+              : 'bg-[#FFFDF9]/95 hover:bg-[#FFFFFF] text-[#234E85] shadow-[0_2px_6px_rgba(31,68,120,0.16)]'
           }`}
         >
           <Heart
-            className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 transition-transform ${
-              isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#5A97DD] fill-transparent'
+            className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 transition-transform ${
+              isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#4C88D4] fill-transparent'
             } ${isPopping ? 'animate-heart-pop' : ''}`}
           />
           <span className="tabular-nums leading-none">{likesCount}</span>
@@ -388,57 +398,55 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
       id="character-leaderboard-section"
       data-testid="character-leaderboard"
       aria-label="Most Loved — Bảng xếp hạng nhân vật"
-      className={`rounded-[26px] sm:rounded-[30px] most-loved-ocean-bg lineless-card relative overflow-hidden px-2 sm:px-8 py-4 sm:py-6 flex flex-col justify-center ${
-        extra.length > 0
-          ? 'min-h-[310px] sm:min-h-[510px]'
-          : 'min-h-[250px] sm:aspect-[1200/676]'
+      className={`rounded-[22px] sm:rounded-[26px] most-loved-ocean-bg lineless-card relative overflow-hidden max-w-[600px] mx-auto w-full px-2 sm:px-5 py-2 sm:py-3.5 flex flex-col justify-center ${
+        extra.length > 0 ? 'min-h-[210px] sm:min-h-[340px]' : 'aspect-[16/9]'
       }`}
     >
-      {/* Crisp original-aspect watercolor starry sky image (no blur, no cloudy overlay) */}
+      {/* Crisp original-aspect 1200x675 cat-ear pastel blue image (no blur, no cloudy overlay) */}
       <img
-        src="/assets/aistudio/IMG_0271_50a03834.jpeg"
+        src="/assets/aistudio/IMG_0277_45b646e3.jpeg"
         alt=""
         aria-hidden="true"
         decoding="async"
         className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-center"
       />
 
-      {/* Delicate Starry Connector Lines radiating from Most Loved */}
+      {/* Delicate White-Dashed Connector Lines radiating from Most Loved */}
       <svg
         viewBox="0 0 900 420"
         preserveAspectRatio="none"
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-3 sm:inset-x-6 inset-y-4 sm:inset-y-8 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] h-[calc(100%-2rem)] sm:h-[calc(100%-4rem)] opacity-40 sm:opacity-45"
+        className="pointer-events-none absolute inset-x-3 sm:inset-x-5 inset-y-2.5 sm:inset-y-4 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] h-[calc(100%-1.25rem)] sm:h-[calc(100%-2rem)] opacity-70"
       >
-        <path d="M 352 162 L 220 105" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
-        <path d="M 450 146 L 450 112" stroke="#F09CC1" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2 4" />
-        <path d="M 548 162 L 680 105" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
+        <path d="M 352 162 L 220 105" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="3 5" />
+        <path d="M 450 146 L 450 112" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="3 5" />
+        <path d="M 548 162 L 680 105" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="3 5" />
 
-        <path d="M 326 244 L 135 292" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
-        <path d="M 404 258 L 340 304" stroke="#F09CC1" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2 4" />
-        <path d="M 496 258 L 560 304" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2 4" />
-        <path d="M 574 244 L 765 292" stroke="#F09CC1" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
+        <path d="M 326 244 L 135 292" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="3 5" />
+        <path d="M 404 258 L 340 304" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="3 5" />
+        <path d="M 496 258 L 560 304" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="3 5" />
+        <path d="M 574 244 L 765 292" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="3 5" />
       </svg>
 
       {characters.length === 0 ? (
-        <div className="relative z-10 flex flex-col items-center text-center gap-3 w-full">
+        <div className="relative z-10 flex flex-col items-center text-center gap-2 w-full">
           <h2 className="m-0 flex items-center justify-center w-full">
             <span className="sr-only">Most Loved</span>
             <MostLovedStickerBadge />
           </h2>
           <p
-            className="text-xs sm:text-sm font-wiiiish text-[#3C74B8]"
+            className="text-[11px] sm:text-xs font-wiiiish text-[#255799]"
             style={WIIIISH_NAME_HALO}
           >
             Chưa có nhân vật nào trong hồ cá. Thêm nhân vật để mở mục Most Loved nhé!
           </p>
         </div>
       ) : (
-        <div className="relative z-10 w-full flex flex-col gap-2 sm:gap-5">
+        <div className="relative z-10 w-full flex flex-col gap-1 sm:gap-2.5">
           {/* TOP CLUSTER: 3 CHARACTER NAMES (RANKS 1, 2, 3) */}
           <div
             data-testid="most-loved-top-row"
-            className="grid grid-cols-3 gap-1 sm:gap-6 max-w-[780px] mx-auto w-full items-end"
+            className="grid grid-cols-3 gap-1 sm:gap-3 w-full items-end"
           >
             {topSlots.map(({ rank, char }, idx) =>
               renderCharacterNameItem(rank, char, true, TOP_SCATTER_OFFSETS[idx] || '')
@@ -446,7 +454,7 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
           </div>
 
           {/* CENTER FLUID-SCALING "Most Loved" STICKER */}
-          <header className="text-center my-0.5 sm:my-1 relative flex flex-col items-center w-full">
+          <header className="text-center my-0 sm:my-0.5 relative flex flex-col items-center w-full">
             <h2 className="m-0 flex items-center justify-center w-full">
               <span className="sr-only">Most Loved</span>
               <MostLovedStickerBadge />
@@ -456,25 +464,25 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
           {/* BOTTOM CLUSTER: 4 CHARACTER NAMES (RANKS 4, 5, 6, 7) — ALWAYS 4 IN ONE ROW */}
           <div
             data-testid="most-loved-bottom-row"
-            className="grid grid-cols-4 gap-0.5 sm:gap-5 max-w-[880px] mx-auto w-full items-start"
+            className="grid grid-cols-4 gap-0.5 sm:gap-2 w-full items-start"
           >
             {bottomSlots.map(({ rank, char }, idx) =>
               renderCharacterNameItem(rank, char, false, BOTTOM_SCATTER_OFFSETS[idx] || '')
             )}
           </div>
 
-          {/* RANK 8+ EXTRA LIST (ONLY IF > 7 CHARACTERS) */}
+          {/* RANK 8+ EXTRA LIST (ONLY IF > 7 CHARACTERS, COMPACT) */}
           {extra.length > 0 && (
-            <div className="max-w-[780px] mx-auto w-full mt-1.5 pt-2 border-t border-dashed border-[#7DB6F7]/50">
-              <div className="flex items-center justify-between gap-2 px-1 mb-1.5">
+            <div className="w-full mt-1 pt-1.5 border-t border-dashed border-[#FFFFFF]/80">
+              <div className="flex items-center justify-between gap-2 px-1 mb-1">
                 <span
-                  className="text-[10.5px] sm:text-[11px] font-display font-extrabold text-[#2E5686]"
+                  className="text-[9.5px] sm:text-[10.5px] font-display font-extrabold text-[#1F477A]"
                   style={RANK_HALO_STYLE}
                 >
                   Các nhân vật tiếp theo ({extra.length})
                 </span>
                 <span
-                  className="text-[10.5px] sm:text-[11px] font-wiiiish text-[#4685CF]"
+                  className="text-[9.5px] sm:text-[10.5px] font-wiiiish text-[#255799]"
                   style={WIIIISH_NAME_HALO}
                 >
                   Cuộn để xem thêm ↓
@@ -482,7 +490,7 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
               </div>
               <div
                 data-testid="leaderboard-rest-list"
-                className="max-h-[120px] overflow-y-auto pr-1 flex flex-wrap justify-center gap-2 overscroll-contain"
+                className="max-h-[64px] overflow-y-auto pr-1 flex flex-wrap justify-center gap-1.5 overscroll-contain"
               >
                 {extra.map((char, idx) => {
                   const rank = idx + 8;
@@ -495,7 +503,7 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
                       key={char.id}
                       data-testid={`leaderboard-row-${rank}`}
                       data-character-id={char.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFDF9]/92 px-2.5 py-0.5 shadow-2xs"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#FFFDF9]/95 px-2 py-0.5 shadow-2xs"
                     >
                       <button
                         type="button"
@@ -503,10 +511,10 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
                         aria-label={`Hạng ${rank}: ${char.name}`}
                         className="inline-flex items-center gap-1 cursor-pointer group"
                       >
-                        <span className="text-[10px] font-display font-extrabold text-[#2F5B90] tabular-nums">
+                        <span className="text-[9px] font-display font-extrabold text-[#1F477A] tabular-nums">
                           {rank}
                         </span>
-                        <span className="font-wiiiish text-xs sm:text-sm text-[#4685CF] max-w-[105px] truncate group-hover:text-[#2F68B2]">
+                        <span className="font-wiiiish text-[11px] sm:text-xs text-[#255799] max-w-[90px] truncate group-hover:text-[#183E73]">
                           {char.name}
                         </span>
                       </button>
@@ -520,13 +528,13 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
                             ? `Bỏ tim cho ${char.name} (${likesCount} tim)`
                             : `Thả tim cho ${char.name} (${likesCount} tim)`
                         }
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-display font-extrabold cursor-pointer active:scale-90 transition-transform ${
-                          isLiked ? 'text-[#C82864]' : 'text-[#2F598B]'
+                        className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full text-[9px] font-display font-extrabold cursor-pointer active:scale-90 transition-transform ${
+                          isLiked ? 'text-[#C82864]' : 'text-[#234E85]'
                         }`}
                       >
                         <Heart
-                          className={`w-3 h-3 ${
-                            isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#5A97DD] fill-transparent'
+                          className={`w-2.5 h-2.5 ${
+                            isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#4C88D4] fill-transparent'
                           } ${isPopping ? 'animate-heart-pop' : ''}`}
                         />
                         <span className="tabular-nums">{likesCount}</span>
