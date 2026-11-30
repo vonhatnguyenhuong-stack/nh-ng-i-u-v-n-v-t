@@ -843,12 +843,42 @@ async function syncCollectionDocs<T>(
   }
 }
 
+export interface FirestoreLikeResult {
+  ok: boolean;
+  liked: boolean;
+  likes?: number;
+}
+
+export async function fetchUserLikedCharacterIdsFromFirestore(
+  characters: Character[],
+  user: User | null
+): Promise<string[]> {
+  if (!user || !user.emailVerified || characters.length === 0) return [];
+  const uid = toValidDocId(user.uid, 'user');
+  const likedIds: string[] = [];
+  await Promise.all(
+    characters.slice(0, 60).map(async (char) => {
+      const docId = toValidDocId(char.id, 'char');
+      const receiptRef = doc(db, 'characters', docId, 'likes', uid);
+      try {
+        const snap = await getDoc(receiptRef);
+        if (snap.exists()) {
+          likedIds.push(char.id);
+        }
+      } catch {
+        // Skip unreadable or unsynced documents safely
+      }
+    })
+  );
+  return likedIds;
+}
+
 export async function likeCharacterInFirestore(
   character: Character,
   desiredLiked: boolean = true
-): Promise<boolean> {
+): Promise<FirestoreLikeResult> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified) return false;
+  if (!user || !user.emailVerified) return { ok: false, liked: desiredLiked };
   const docId = toValidDocId(character.id, 'char');
   const uid = toValidDocId(user.uid, 'user');
   const charRef = doc(db, 'characters', docId);
@@ -856,27 +886,29 @@ export async function likeCharacterInFirestore(
   const path = `characters/${docId}`;
   try {
     const [charSnap, receiptSnap] = await Promise.all([getDoc(charRef), getDoc(receiptRef)]);
-    if (!charSnap.exists()) return false;
+    if (!charSnap.exists()) return { ok: false, liked: desiredLiked };
     const currentLikes = Math.max(0, Math.floor(Number(charSnap.data()?.likes) || 0));
     const hasReceipt = receiptSnap.exists();
 
     if (desiredLiked && !hasReceipt) {
+      const nextLikes = currentLikes + 1;
       const batch = writeBatch(db);
       batch.set(receiptRef, { uid, createdAt: serverTimestamp() });
-      batch.update(charRef, { likes: currentLikes + 1, updatedAt: serverTimestamp() });
+      batch.update(charRef, { likes: nextLikes, updatedAt: serverTimestamp() });
       await batch.commit();
-      return true;
+      return { ok: true, liked: true, likes: nextLikes };
     }
 
     if (!desiredLiked && hasReceipt && currentLikes >= 1) {
+      const nextLikes = currentLikes - 1;
       const batch = writeBatch(db);
       batch.delete(receiptRef);
-      batch.update(charRef, { likes: currentLikes - 1, updatedAt: serverTimestamp() });
+      batch.update(charRef, { likes: nextLikes, updatedAt: serverTimestamp() });
       await batch.commit();
-      return true;
+      return { ok: true, liked: false, likes: nextLikes };
     }
 
-    return hasReceipt;
+    return { ok: true, liked: hasReceipt, likes: currentLikes };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

@@ -543,6 +543,19 @@ export function splitLeaderboardPodium(characters: Character[]): {
   };
 }
 
+export function splitMostLovedRows(characters: Character[]): {
+  topRow: Character[];
+  bottomRow: Character[];
+  extra: Character[];
+} {
+  const sorted = sortCharactersByLikes(characters);
+  return {
+    topRow: sorted.slice(0, 3),
+    bottomRow: sorted.slice(3, 7),
+    extra: sorted.slice(7),
+  };
+}
+
 export function incrementIdeaLikes(idea: IdeaSubmission): IdeaSubmission {
   return {
     ...idea,

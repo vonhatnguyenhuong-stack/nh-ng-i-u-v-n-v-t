@@ -552,5 +552,43 @@ test('1-like-per-person toggle helpers prevent duplicate likes and clamp non-neg
   assert.equal(repeatUnlike.likedNow, false);
 });
 
+test('splitMostLovedRows splits characters into 3 top-row, 4 bottom-row, and extra 8+', async () => {
+  const { splitMostLovedRows } = await import('./logic');
+  const makeChar = (id: string, name: string, likes: number) => ({
+    id,
+    name,
+    tags: [],
+    story: '',
+    likes,
+    comments: [],
+    createdAt: 1,
+  });
+
+  const empty = splitMostLovedRows([]);
+  assert.equal(empty.topRow.length, 0);
+  assert.equal(empty.bottomRow.length, 0);
+  assert.equal(empty.extra.length, 0);
+
+  const four = splitMostLovedRows([
+    makeChar('c1', 'A', 1),
+    makeChar('c2', 'B', 10),
+    makeChar('c3', 'C', 5),
+    makeChar('c4', 'D', 3),
+  ]);
+  assert.deepEqual(four.topRow.map((c) => c.id), ['c2', 'c3', 'c4']);
+  assert.deepEqual(four.bottomRow.map((c) => c.id), ['c1']);
+  assert.equal(four.extra.length, 0);
+
+  const nine = splitMostLovedRows(
+    Array.from({ length: 9 }, (_, i) => makeChar(`c${i + 1}`, `Char ${i + 1}`, (i + 1) * 2))
+  );
+  assert.equal(nine.topRow.length, 3);
+  assert.equal(nine.bottomRow.length, 4);
+  assert.equal(nine.extra.length, 2);
+  assert.deepEqual(nine.topRow.map((c) => c.id), ['c9', 'c8', 'c7']);
+  assert.deepEqual(nine.bottomRow.map((c) => c.id), ['c6', 'c5', 'c4', 'c3']);
+  assert.deepEqual(nine.extra.map((c) => c.id), ['c2', 'c1']);
+});
+
 
 

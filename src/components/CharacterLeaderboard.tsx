@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Crown, Heart, Sparkles } from 'lucide-react';
+import { Crown, Heart } from 'lucide-react';
 import { Character } from '../types';
-import { splitLeaderboardPodium } from '../utils/logic';
+import { splitMostLovedRows } from '../utils/logic';
 
 interface CharacterLeaderboardProps {
   characters: Character[];
@@ -10,70 +10,251 @@ interface CharacterLeaderboardProps {
   onSelectCharacter: (char: Character) => void;
 }
 
-const CottageRibbonBow: React.FC<{ color: string; centerColor: string }> = ({
-  color,
-  centerColor,
-}) => (
+const WIIIISH_NAME_HALO: React.CSSProperties = {
+  textShadow:
+    '-1px -1px 0 rgba(255,255,255,0.96), 1px -1px 0 rgba(255,255,255,0.96), -1px 1px 0 rgba(255,255,255,0.96), 1px 1px 0 rgba(255,255,255,0.96), 0 0 8px rgba(255,255,255,0.92), 0 2px 6px rgba(68,125,196,0.2)',
+};
+
+const RANK_HALO_STYLE: React.CSSProperties = {
+  textShadow:
+    '0 0 5px rgba(255, 255, 255, 0.98), 0 1px 3px rgba(255, 255, 255, 0.96)',
+};
+
+const TOP_SCATTER_OFFSETS = [
+  '-translate-y-0.5 sm:-translate-y-2 -rotate-2',
+  'translate-y-0.5 sm:translate-y-1.5 rotate-1',
+  '-translate-y-0.5 sm:-translate-y-1.5 rotate-2',
+];
+
+const BOTTOM_SCATTER_OFFSETS = [
+  '-translate-y-0.5 sm:-translate-y-1 -rotate-2',
+  'translate-y-1 sm:translate-y-2.5 rotate-2',
+  '-translate-y-0.5 sm:-translate-y-1.5 -rotate-1',
+  'translate-y-1 sm:translate-y-2 rotate-2',
+];
+
+/**
+ * Leading curly spiral + tiny pink sparkle dot matching reference "Wiiiish" (IMG_0275)
+ */
+const WiiiishLeftSwirl: React.FC = () => (
   <svg
-    width="40"
-    height="22"
-    viewBox="0 0 40 22"
+    viewBox="0 0 22 20"
     fill="none"
     aria-hidden="true"
-    className="drop-shadow-[0_2px_3px_rgba(92,58,46,0.12)]"
+    className="w-2 h-2 sm:w-4 sm:h-4 shrink-0 sm:overflow-visible select-none"
   >
+    {/* Tiny pink 4-point sparkle + micro dot */}
     <path
-      d="M17 11C11 3.5 3.5 4.2 3.5 10.5C3.5 16.5 11.2 16.8 17 11Z"
-      fill={color}
+      d="M 4 5 L 5 7.2 L 7.2 8.2 L 5 9.2 L 4 11.4 L 3 9.2 L 0.8 8.2 L 3 7.2 Z"
+      fill="#F39EC4"
     />
+    <circle cx="2.5" cy="14.5" r="1.15" fill="#F8BDD8" />
+    {/* Soft sky-blue curly spiral hook */}
     <path
-      d="M23 11C29 3.5 36.5 4.2 36.5 10.5C36.5 16.5 28.8 16.8 23 11Z"
-      fill={color}
+      d="M 19 13 C 15.5 14.5, 11 12.5, 11 8.5 C 11 5.2, 14.2 3.8, 16.5 5.4 C 18.2 6.6, 17.5 9.2, 15.3 9.2 C 14 9.2, 13.5 8, 14.3 7.2"
+      stroke="#5C9CE6"
+      strokeWidth="2.1"
+      strokeLinecap="round"
     />
-    <path d="M17.5 12L12.5 20.5L16.5 19.2L19 13Z" fill={color} opacity="0.92" />
-    <path d="M22.5 12L27.5 20.5L23.5 19.2L21 13Z" fill={color} opacity="0.92" />
-    <circle cx="20" cy="11" r="3.8" fill={centerColor} />
   </svg>
 );
 
-const PODIUM_STYLES = {
-  1: {
-    orderClass: 'order-1 sm:order-2',
-    heightClass: 'sm:min-h-[252px] sm:pb-5',
-    outerClass: 'cottage-gingham-butter',
-    innerBorder: 'border-[#E6C567]/75',
-    badgeClass: 'text-[#A05C00] bg-[#FFF4C2]',
-    avatarRing: 'ring-4 ring-[#FFE48E]/75 bg-[#FFF9E2]',
-    bowColor: '#FF9EC7',
-    bowCenter: '#FFE485',
-    rankLabel: 'No.1 · Top 1',
-    rankIcon: '👑',
-  },
-  2: {
-    orderClass: 'order-2 sm:order-1',
-    heightClass: 'sm:min-h-[214px]',
-    outerClass: 'cottage-gingham-blue',
-    innerBorder: 'border-[#9CC3F2]/75',
-    badgeClass: 'text-[#2D66B8] bg-[#E8F3FF]',
-    avatarRing: 'ring-4 ring-[#CFE4FF]/80 bg-[#F2F8FF]',
-    bowColor: '#9EC5FE',
-    bowCenter: '#FFFDF9',
-    rankLabel: 'No.2 · Top 2',
-    rankIcon: '🥈',
-  },
-  3: {
-    orderClass: 'order-3 sm:order-3',
-    heightClass: 'sm:min-h-[192px]',
-    outerClass: 'cottage-gingham-pink',
-    innerBorder: 'border-[#F0AFC8]/75',
-    badgeClass: 'text-[#B23B69] bg-[#FFEBF2]',
-    avatarRing: 'ring-4 ring-[#FFD6E7]/80 bg-[#FFF5F9]',
-    bowColor: '#FFB6D9',
-    bowCenter: '#FFFDF9',
-    rankLabel: 'No.3 · Top 3',
-    rankIcon: '🥉',
-  },
-} as const;
+/**
+ * Trailing curly spiral tail + pastel star & dots matching reference "Wiiiish" (IMG_0275)
+ */
+const WiiiishRightSwirl: React.FC<{ starColor?: string }> = ({ starColor = '#F39EC4' }) => (
+  <svg
+    viewBox="0 0 24 20"
+    fill="none"
+    aria-hidden="true"
+    className="w-2 h-2 sm:w-4 sm:h-4 shrink-0 sm:overflow-visible select-none"
+  >
+    {/* Soft sky-blue curly tail */}
+    <path
+      d="M 2 11 C 5.5 14.5, 11.5 14, 12.5 9.5 C 13.2 6.4, 10.2 4.6, 8 6.2 C 6.4 7.4, 7.2 9.8, 9.2 9.6"
+      stroke="#5C9CE6"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+    />
+    {/* Tiny pastel star accent */}
+    <polygon
+      points="17,2.5 18.1,5 20.8,5.2 18.7,6.9 19.4,9.6 17,8.1 14.6,9.6 15.3,6.9 13.2,5.2 15.9,5"
+      fill={starColor}
+      transform="rotate(10 17 6)"
+    />
+    <circle cx="20.5" cy="12.5" r="1.2" fill="#8CC4F8" />
+    <circle cx="16.5" cy="15.5" r="0.95" fill="#F8BDD8" />
+  </svg>
+);
+
+/**
+ * Center "Most Loved" die-cut sticker wordmark tuned to harmonize with
+ * the starry pastel aqua-mint & butter-cream watercolor background (IMG_0271)
+ * and fluidly scaled to match its container across desktop & mobile.
+ */
+const MostLovedStickerBadge: React.FC = () => (
+  <svg
+    viewBox="0 0 380 172"
+    fill="none"
+    aria-hidden="true"
+    className="w-[clamp(165px,44%,328px)] h-auto select-none overflow-visible drop-shadow-[0_6px_14px_rgba(52,96,148,0.2)]"
+  >
+    <defs>
+      <linearGradient id="mostMFillPastel" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#3B6FA9" />
+        <stop offset="55%" stopColor="#65A3E6" />
+        <stop offset="100%" stopColor="#35659B" />
+      </linearGradient>
+
+      <linearGradient id="mostOstFillPastel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#FFF0A8" />
+        <stop offset="52%" stopColor="#BCEEE0" />
+        <stop offset="100%" stopColor="#85C3FA" />
+      </linearGradient>
+
+      <linearGradient id="lovedBaseGradPastel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#FFFDF8" />
+        <stop offset="40%" stopColor="#C7E9FF" />
+        <stop offset="100%" stopColor="#85C4FA" />
+      </linearGradient>
+
+      <pattern id="lovedPolkaDotsPastel" width="12" height="12" patternUnits="userSpaceOnUse">
+        <rect width="12" height="12" fill="url(#lovedBaseGradPastel)" />
+        <circle cx="3" cy="3" r="1.55" fill="#FFFFFF" opacity="0.78" />
+        <circle cx="9" cy="9" r="1.55" fill="#FFFFFF" opacity="0.78" />
+      </pattern>
+
+      <filter id="stickerWhiteRimPastel" x="-16%" y="-16%" width="132%" height="132%">
+        <feMorphology in="SourceAlpha" result="DILATED" operator="dilate" radius="5.2" />
+        <feFlood floodColor="#FFFFFF" result="WHITE" />
+        <feComposite in="WHITE" in2="DILATED" operator="in" result="OUTLINE" />
+        <feMerge>
+          <feMergeNode in="OUTLINE" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+
+    <g filter="url(#stickerWhiteRimPastel)">
+      {/* Upper-left pastel star */}
+      <polygon
+        points="68,36 74,50 89,51 77,61 81,76 68,67 55,76 59,61 47,51 62,50"
+        fill="#7DB8F5"
+        stroke="#2E5686"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        transform="rotate(-14 68 56)"
+      />
+
+      {/* Lower-right pastel star */}
+      <polygon
+        points="318,104 323,116 336,117 326,126 329,139 318,131 307,139 310,126 300,117 313,116"
+        fill="#F5A6CA"
+        stroke="#2E5686"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        transform="rotate(14 318 122)"
+      />
+
+      {/* Upper-right dotted-outline angel wing */}
+      <g transform="translate(242, 24) rotate(12)">
+        <path
+          d="M 10 56 C 8 36, 26 12, 54 6 C 63 4, 66 13, 57 21 C 49 28, 39 30, 34 31 C 49 31, 56 39, 48 47 C 41 54, 31 53, 25 52 C 35 56, 36 64, 27 67 C 18 70, 11 64, 10 56 Z"
+          fill="#FFFDF8"
+          stroke="#4A7EB8"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray="0.1 4.8"
+        />
+        <path
+          d="M 19 47 C 23 35, 34 24, 46 17"
+          fill="none"
+          stroke="#91E0CB"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray="0.1 4.6"
+        />
+      </g>
+
+      {/* Top word: "Most" */}
+      <g>
+        <text
+          x="108"
+          y="78"
+          fontFamily="'Charm', 'Corinthia', cursive"
+          fontWeight="700"
+          fontSize="72"
+          fill="url(#mostMFillPastel)"
+          stroke="#2E5686"
+          strokeWidth="2.3"
+          paintOrder="stroke fill"
+          transform="rotate(-4 134 60)"
+        >
+          M
+        </text>
+        <text
+          x="166"
+          y="76"
+          fontFamily="'Baloo 2', 'Nunito', sans-serif"
+          fontWeight="800"
+          fontSize="44"
+          letterSpacing="0.2"
+          fill="url(#mostOstFillPastel)"
+          stroke="#2E5686"
+          strokeWidth="3.8"
+          strokeLinejoin="round"
+          paintOrder="stroke fill"
+        >
+          ost
+        </text>
+      </g>
+
+      {/* Bottom word: "Loved" */}
+      <text
+        x="194"
+        y="129"
+        textAnchor="middle"
+        fontFamily="'Baloo 2', 'Nunito', sans-serif"
+        fontWeight="800"
+        fontSize="64"
+        letterSpacing="0.6"
+        fill="url(#lovedPolkaDotsPastel)"
+        stroke="#2E5686"
+        strokeWidth="4.5"
+        strokeLinejoin="round"
+        paintOrder="stroke fill"
+      >
+        Loved
+      </text>
+
+      {/* Lower-left miniature sealed envelope with blush heart */}
+      <g transform="translate(36, 84) rotate(-10)">
+        <rect
+          x="0"
+          y="0"
+          width="50"
+          height="36"
+          rx="4"
+          fill="#FFFDF9"
+          stroke="#7CB6EE"
+          strokeWidth="1.6"
+        />
+        <path d="M 1 2 L 25 20 L 49 2" fill="#F2FAFF" stroke="#B6DBF7" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M 1 34 L 18 20 M 49 34 L 32 20" stroke="#CFE7FA" strokeWidth="1.3" strokeLinecap="round" />
+        <path
+          d="M 25 24.5 C 25 24.5, 19.5 21, 19.5 17.5 C 19.5 15.5, 21.3 14.3, 23 15.2 C 24 15.7, 24.6 16.5, 25 17.2 C 25.4 16.5, 26 15.7, 27 15.2 C 28.7 14.3, 30.5 15.5, 30.5 17.5 C 30.5 21, 25 24.5, 25 24.5 Z"
+          fill="#F9A8CB"
+          stroke="#4F7EB3"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </g>
+    </g>
+  </svg>
+);
+
+const TAIL_STAR_COLORS = ['#F39EC4', '#89C4F8', '#F6CA6E', '#B5A8EA'];
 
 export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
   characters,
@@ -83,10 +264,8 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
 }) => {
   const [poppingId, setPoppingId] = useState<string | null>(null);
 
-  const { top3, rest } = useMemo(() => splitLeaderboardPodium(characters), [characters]);
-
-  const totalLikes = useMemo(
-    () => characters.reduce((sum, char) => sum + (char.likes || 0), 0),
+  const { topRow, bottomRow, extra } = useMemo(
+    () => splitMostLovedRows(characters),
     [characters]
   );
 
@@ -99,155 +278,238 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
     }, 360);
   };
 
-  // Visual podium layout: Rank 2 (left), Rank 1 (center), Rank 3 (right) on sm+
-  const podiumSlots: Array<{ rank: 1 | 2 | 3; char: Character | null }> = [
-    { rank: 1, char: top3[0] || null },
-    { rank: 2, char: top3[1] || null },
-    { rank: 3, char: top3[2] || null },
-  ];
+  const topSlots: Array<{ rank: number; char: Character | null }> = [0, 1, 2].map((idx) => ({
+    rank: idx + 1,
+    char: topRow[idx] || null,
+  }));
+
+  const bottomSlots: Array<{ rank: number; char: Character | null }> = [0, 1, 2, 3].map((idx) => ({
+    rank: idx + 4,
+    char: bottomRow[idx] || null,
+  }));
+
+  const renderCharacterNameItem = (
+    rank: number,
+    char: Character | null,
+    isTopRow: boolean,
+    offsetClass: string
+  ) => {
+    if (!char) {
+      return (
+        <div
+          key={`empty-slot-${rank}`}
+          data-testid={`most-loved-empty-${rank}`}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1 ${offsetClass}`}
+        >
+          <span
+            className="inline-flex items-center gap-1 text-[10px] font-display font-extrabold text-[#3E6BA1]/70 tabular-nums leading-none"
+            style={RANK_HALO_STYLE}
+          >
+            <span>{rank}</span>
+            <span className="font-wiiiish font-normal text-xs opacity-70">···</span>
+          </span>
+        </div>
+      );
+    }
+
+    const isLiked = likedCharacterIds.includes(char.id);
+    const isPopping = poppingId === char.id;
+    const likesCount = Math.max(0, Math.floor(Number(char.likes) || 0));
+    const tailStarColor = TAIL_STAR_COLORS[(rank - 1) % TAIL_STAR_COLORS.length];
+
+    return (
+      <article
+        key={char.id}
+        data-testid={`podium-rank-${rank}`}
+        data-character-id={char.id}
+        className={`flex flex-col items-center text-center gap-1 relative z-10 transition-transform duration-200 hover:-translate-y-0.5 ${offsetClass}`}
+      >
+        {/* Tiny rank number + Wiiiish-stylized curly character name (NO avatar) */}
+        <button
+          type="button"
+          onClick={() => onSelectCharacter(char)}
+          aria-label={`Xem hồ sơ ${char.name} (hạng ${rank})`}
+          className="group inline-flex items-center justify-center gap-[1px] sm:gap-1 max-w-full px-0.5 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E5686]"
+        >
+          <span
+            aria-label={`Hạng ${rank}`}
+            className="inline-flex items-center gap-[1px] sm:gap-0.5 text-[8.5px] sm:text-[11px] font-display font-extrabold text-[#2F5B90] tabular-nums leading-none shrink-0"
+            style={RANK_HALO_STYLE}
+          >
+            {rank === 1 && <Crown className="w-2 h-2 sm:w-2.5 sm:h-2.5 text-[#D08205] fill-[#FFE066]" />}
+            <span>{rank}</span>
+          </span>
+
+          <WiiiishLeftSwirl />
+
+          <h3
+            title={char.name}
+            className={`font-wiiiish font-normal text-[#4685CF] group-hover:text-[#2F68B2] truncate leading-[1.35] py-0.5 transition-colors ${
+              isTopRow ? 'text-[11.5px] sm:text-[20px]' : 'text-[9.8px] sm:text-[18px]'
+            }`}
+            style={WIIIISH_NAME_HALO}
+          >
+            {char.name}
+          </h3>
+
+          <WiiiishRightSwirl starColor={tailStarColor} />
+        </button>
+
+        {/* Compact Inline 1-Like-Per-Person Heart Control */}
+        <button
+          type="button"
+          onClick={(e) => triggerLike(e, char.id)}
+          data-testid={`leaderboard-like-btn-${char.id}`}
+          aria-pressed={isLiked}
+          aria-label={
+            isLiked
+              ? `Bỏ tim cho ${char.name} (${likesCount} tim)`
+              : `Thả tim cho ${char.name} (${likesCount} tim)`
+          }
+          className={`inline-flex items-center justify-center gap-1 min-h-[24px] sm:min-h-[28px] px-2 py-0.5 rounded-full text-[10px] sm:text-[11.5px] font-display font-extrabold cursor-pointer active:scale-90 transition-all ${
+            isLiked
+              ? 'bg-[#FFE7F2] text-[#BD2A64] shadow-[0_2px_7px_rgba(224,53,116,0.22)]'
+              : 'bg-[#FFFDF9]/92 hover:bg-[#FFFFFF] text-[#2F598B] shadow-[0_2px_7px_rgba(58,108,168,0.16)]'
+          }`}
+        >
+          <Heart
+            className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 transition-transform ${
+              isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#5A97DD] fill-transparent'
+            } ${isPopping ? 'animate-heart-pop' : ''}`}
+          />
+          <span className="tabular-nums leading-none">{likesCount}</span>
+        </button>
+      </article>
+    );
+  };
 
   return (
     <section
       id="character-leaderboard-section"
       data-testid="character-leaderboard"
-      aria-label="Bảng xếp hạng nhân vật nhiều lượt yêu thích"
-      className="rounded-[30px] cottage-grid-paper p-4 sm:p-5 lineless-card relative overflow-hidden"
+      aria-label="Most Loved — Bảng xếp hạng nhân vật"
+      className={`rounded-[26px] sm:rounded-[30px] most-loved-ocean-bg lineless-card relative overflow-hidden px-2 sm:px-8 py-4 sm:py-6 flex flex-col justify-center ${
+        extra.length > 0
+          ? 'min-h-[310px] sm:min-h-[510px]'
+          : 'min-h-[250px] sm:aspect-[1200/676]'
+      }`}
     >
-      {/* Soft inner cottage stationery frame */}
-      <div className="rounded-[24px] border border-dashed border-[#DFC6B7]/75 bg-[#FFFDF9]/82 p-3.5 sm:p-4 space-y-4">
-        {/* Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-dashed border-[#E6D4C8]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-10 rounded-2xl bg-[#FFEBF2] flex items-center justify-center shrink-0 shadow-[0_3px_10px_rgba(92,58,46,0.08)]">
-              <CottageRibbonBow color="#FF9EC7" centerColor="#FFE885" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-display font-extrabold text-base sm:text-lg text-[#5C3A2E] leading-tight flex flex-wrap items-center gap-1.5">
-                <span>Bảng Xếp Hạng Nhân Vật Yêu Thích</span>
-                <Sparkles className="w-3.5 h-3.5 text-[#D8779B] shrink-0" />
-              </h2>
-              <p className="text-[11px] sm:text-xs font-handwriting font-semibold text-[#8C5A46]">
-                Góc bình chọn pastel cottage · Mỗi người thả tối đa 1 tim cho mỗi bé cá
-              </p>
-            </div>
-          </div>
+      {/* Crisp original-aspect watercolor starry sky image (no blur, no cloudy overlay) */}
+      <img
+        src="/assets/aistudio/IMG_0271_50a03834.jpeg"
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-center"
+      />
 
-          <div className="flex items-center gap-2 text-[11px] font-display font-bold text-[#7A4B3A] bg-[#FFF8EE] px-3 py-1.5 rounded-xl border border-dashed border-[#E4C9BA] tabular-nums self-start sm:self-auto shrink-0">
-            <Heart className="w-3.5 h-3.5 fill-[#FF6B9E] text-[#FF6B9E]" />
-            <span>
-              {characters.length} char · {totalLikes} lượt tim
-            </span>
-          </div>
+      {/* Delicate Starry Connector Lines radiating from Most Loved */}
+      <svg
+        viewBox="0 0 900 420"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-3 sm:inset-x-6 inset-y-4 sm:inset-y-8 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] h-[calc(100%-2rem)] sm:h-[calc(100%-4rem)] opacity-40 sm:opacity-45"
+      >
+        <path d="M 352 162 L 220 105" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
+        <path d="M 450 146 L 450 112" stroke="#F09CC1" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2 4" />
+        <path d="M 548 162 L 680 105" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
+
+        <path d="M 326 244 L 135 292" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
+        <path d="M 404 258 L 340 304" stroke="#F09CC1" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2 4" />
+        <path d="M 496 258 L 560 304" stroke="#5A96DB" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2 4" />
+        <path d="M 574 244 L 765 292" stroke="#F09CC1" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="3 4" />
+      </svg>
+
+      {characters.length === 0 ? (
+        <div className="relative z-10 flex flex-col items-center text-center gap-3 w-full">
+          <h2 className="m-0 flex items-center justify-center w-full">
+            <span className="sr-only">Most Loved</span>
+            <MostLovedStickerBadge />
+          </h2>
+          <p
+            className="text-xs sm:text-sm font-wiiiish text-[#3C74B8]"
+            style={WIIIISH_NAME_HALO}
+          >
+            Chưa có nhân vật nào trong hồ cá. Thêm nhân vật để mở mục Most Loved nhé!
+          </p>
         </div>
-
-        {characters.length === 0 ? (
-          <div className="p-6 text-center rounded-[22px] bg-[#FFF8F1] border border-dashed border-[#E6CFCF] text-xs font-handwriting font-semibold text-[#8C5A46]">
-            Chưa có nhân vật nào trong hồ cá. Thêm nhân vật để mở bục vinh danh pastel nhé!
+      ) : (
+        <div className="relative z-10 w-full flex flex-col gap-2 sm:gap-5">
+          {/* TOP CLUSTER: 3 CHARACTER NAMES (RANKS 1, 2, 3) */}
+          <div
+            data-testid="most-loved-top-row"
+            className="grid grid-cols-3 gap-1 sm:gap-6 max-w-[780px] mx-auto w-full items-end"
+          >
+            {topSlots.map(({ rank, char }, idx) =>
+              renderCharacterNameItem(rank, char, true, TOP_SCATTER_OFFSETS[idx] || '')
+            )}
           </div>
-        ) : (
-          <>
-            {/* TOP 3 VINTAGE COTTAGE PODIUM STAGE */}
-            <div
-              data-testid="leaderboard-podium"
-              className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end pt-3"
-            >
-              {podiumSlots.map(({ rank, char }) => {
-                const style = PODIUM_STYLES[rank];
-                if (!char) {
+
+          {/* CENTER FLUID-SCALING "Most Loved" STICKER */}
+          <header className="text-center my-0.5 sm:my-1 relative flex flex-col items-center w-full">
+            <h2 className="m-0 flex items-center justify-center w-full">
+              <span className="sr-only">Most Loved</span>
+              <MostLovedStickerBadge />
+            </h2>
+          </header>
+
+          {/* BOTTOM CLUSTER: 4 CHARACTER NAMES (RANKS 4, 5, 6, 7) — ALWAYS 4 IN ONE ROW */}
+          <div
+            data-testid="most-loved-bottom-row"
+            className="grid grid-cols-4 gap-0.5 sm:gap-5 max-w-[880px] mx-auto w-full items-start"
+          >
+            {bottomSlots.map(({ rank, char }, idx) =>
+              renderCharacterNameItem(rank, char, false, BOTTOM_SCATTER_OFFSETS[idx] || '')
+            )}
+          </div>
+
+          {/* RANK 8+ EXTRA LIST (ONLY IF > 7 CHARACTERS) */}
+          {extra.length > 0 && (
+            <div className="max-w-[780px] mx-auto w-full mt-1.5 pt-2 border-t border-dashed border-[#7DB6F7]/50">
+              <div className="flex items-center justify-between gap-2 px-1 mb-1.5">
+                <span
+                  className="text-[10.5px] sm:text-[11px] font-display font-extrabold text-[#2E5686]"
+                  style={RANK_HALO_STYLE}
+                >
+                  Các nhân vật tiếp theo ({extra.length})
+                </span>
+                <span
+                  className="text-[10.5px] sm:text-[11px] font-wiiiish text-[#4685CF]"
+                  style={WIIIISH_NAME_HALO}
+                >
+                  Cuộn để xem thêm ↓
+                </span>
+              </div>
+              <div
+                data-testid="leaderboard-rest-list"
+                className="max-h-[120px] overflow-y-auto pr-1 flex flex-wrap justify-center gap-2 overscroll-contain"
+              >
+                {extra.map((char, idx) => {
+                  const rank = idx + 8;
+                  const isLiked = likedCharacterIds.includes(char.id);
+                  const isPopping = poppingId === char.id;
+                  const likesCount = Math.max(0, Math.floor(Number(char.likes) || 0));
+
                   return (
                     <div
-                      key={`empty-rank-${rank}`}
-                      className={`${style.orderClass} ${style.heightClass} ${style.outerClass} rounded-[26px] p-2.5 flex flex-col`}
+                      key={char.id}
+                      data-testid={`leaderboard-row-${rank}`}
+                      data-character-id={char.id}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFDF9]/92 px-2.5 py-0.5 shadow-2xs"
                     >
-                      <div
-                        className={`flex-1 rounded-[20px] bg-[#FFFDF9]/92 border border-dashed ${style.innerBorder} p-3 flex flex-col items-center justify-center text-center text-[#8C5A46]/80 gap-1`}
-                      >
-                        <span className="text-xl">{style.rankIcon}</span>
-                        <span className="text-[11px] font-display font-extrabold">{style.rankLabel}</span>
-                        <span className="text-[11px] font-handwriting">Đang chờ nhân vật...</span>
-                      </div>
-                    </div>
-                  );
-                }
-
-                const isLiked = likedCharacterIds.includes(char.id);
-                const isPopping = poppingId === char.id;
-                const likesCount = Math.max(0, Math.floor(Number(char.likes) || 0));
-
-                return (
-                  <div
-                    key={char.id}
-                    data-testid={`podium-rank-${rank}`}
-                    data-character-id={char.id}
-                    className={`${style.orderClass} ${style.heightClass} ${style.outerClass} rounded-[26px] p-2.5 pt-4 relative lineless-card flex flex-col transition-all duration-200 hover:-translate-y-1`}
-                  >
-                    {/* Delicate Cottage Ribbon Bow on top center */}
-                    <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 pointer-events-none">
-                      <CottageRibbonBow color={style.bowColor} centerColor={style.bowCenter} />
-                    </div>
-
-                    {/* Inner Scallop-Feel Cream Stationery Plaque */}
-                    <div
-                      className={`flex-1 rounded-[20px] bg-[#FFFDF9]/96 border border-dashed ${style.innerBorder} p-3 flex flex-col justify-between gap-2.5`}
-                    >
-                      {/* Top Stamp Row (Zero nested pills) */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-display font-extrabold ${style.badgeClass}`}
-                        >
-                          {rank === 1 ? (
-                            <Crown className="w-3 h-3 text-[#C97B00] fill-[#FFE066]" />
-                          ) : (
-                            <span>{style.rankIcon}</span>
-                          )}
-                          <span>{style.rankLabel}</span>
-                        </span>
-
-                        {char.tags && char.tags.length > 0 && (
-                          <span className="text-[10px] font-handwriting font-bold text-[#8C5A46] truncate max-w-[100px]">
-                            #{char.tags[0].replace(/^#/, '')}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Clickable Portrait + Character Identity */}
                       <button
                         type="button"
                         onClick={() => onSelectCharacter(char)}
-                        aria-label={`Xem hồ sơ ${char.name}`}
-                        className="w-full text-center flex flex-col items-center gap-1.5 rounded-2xl py-1 px-1 hover:bg-[#FFF7FA] transition-colors cursor-pointer group"
+                        aria-label={`Hạng ${rank}: ${char.name}`}
+                        className="inline-flex items-center gap-1 cursor-pointer group"
                       >
-                        <div
-                          className={`${
-                            rank === 1 ? 'w-14 h-14' : 'w-12 h-12'
-                          } rounded-2xl ${style.avatarRing} flex items-center justify-center shrink-0 overflow-hidden shadow-2xs transition-transform duration-200 group-hover:scale-105`}
-                        >
-                          {char.imageUrl ? (
-                            <img
-                              src={char.imageUrl}
-                              alt={char.name}
-                              loading="lazy"
-                              decoding="async"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span className="font-display font-extrabold text-lg text-[#5C3A2E]">
-                              {(char.name || '?').slice(0, 1).toUpperCase()}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="min-w-0 w-full">
-                          <div className="font-display font-extrabold text-sm sm:text-base text-[#5C3A2E] truncate group-hover:text-[#B84A73] transition-colors">
-                            {char.name}
-                          </div>
-                          <p className="text-[11px] font-handwriting text-[#8C5A46] line-clamp-1">
-                            {char.description?.trim() || 'Chạm để mở hồ sơ bé cá'}
-                          </p>
-                        </div>
+                        <span className="text-[10px] font-display font-extrabold text-[#2F5B90] tabular-nums">
+                          {rank}
+                        </span>
+                        <span className="font-wiiiish text-xs sm:text-sm text-[#4685CF] max-w-[105px] truncate group-hover:text-[#2F68B2]">
+                          {char.name}
+                        </span>
                       </button>
-
-                      {/* 1-Like-Per-Person Toggle Heart CTA */}
                       <button
                         type="button"
                         onClick={(e) => triggerLike(e, char.id)}
@@ -255,137 +517,28 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
                         aria-pressed={isLiked}
                         aria-label={
                           isLiked
-                            ? `Đã thả tim cho ${char.name} (${likesCount} tim). Bấm lại để bỏ tim`
+                            ? `Bỏ tim cho ${char.name} (${likesCount} tim)`
                             : `Thả tim cho ${char.name} (${likesCount} tim)`
                         }
-                        className={`w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-display font-extrabold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all ${
-                          isLiked
-                            ? 'bg-[#FF9EC7] hover:bg-[#FF89BC] text-[#5C3A2E] shadow-[0_4px_12px_-3px_rgba(255,107,158,0.45)]'
-                            : 'bg-[#FFF3F7] hover:bg-[#FFE3EE] text-[#6B4335] border border-[#F5C5D8]/80'
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-display font-extrabold cursor-pointer active:scale-90 transition-transform ${
+                          isLiked ? 'text-[#C82864]' : 'text-[#2F598B]'
                         }`}
                       >
                         <Heart
-                          className={`w-4 h-4 transition-transform ${
-                            isLiked
-                              ? 'fill-[#E03574] text-[#E03574]'
-                              : 'text-[#C86B8B] fill-transparent'
+                          className={`w-3 h-3 ${
+                            isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#5A97DD] fill-transparent'
                           } ${isPopping ? 'animate-heart-pop' : ''}`}
                         />
                         <span className="tabular-nums">{likesCount}</span>
-                        <span className="text-[11px] font-bold">
-                          {isLiked ? 'Đã tim' : 'Thả tim'}
-                        </span>
                       </button>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* RANK 4+ SCROLLABLE / SWIPEABLE COTTAGE INDEX LIST */}
-            {rest.length > 0 && (
-              <div className="rounded-[22px] bg-[#FDF7EE]/92 border border-dashed border-[#E2C8B9] p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <span className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#7A4B3A]">
-                    ✨ Các hạng tiếp theo ({rest.length})
-                  </span>
-                  <span className="text-[11px] font-handwriting font-semibold text-[#8C5A46]">
-                    Lướt / cuộn để xem thêm ↓
-                  </span>
-                </div>
-
-                <div
-                  data-testid="leaderboard-rest-list"
-                  className="max-h-[225px] overflow-y-auto pr-1 space-y-2 snap-y snap-proximity overscroll-contain"
-                >
-                  {rest.map((char, idx) => {
-                    const rank = idx + 4;
-                    const isLiked = likedCharacterIds.includes(char.id);
-                    const isPopping = poppingId === char.id;
-                    const likesCount = Math.max(0, Math.floor(Number(char.likes) || 0));
-
-                    return (
-                      <div
-                        key={char.id}
-                        data-testid={`leaderboard-row-${rank}`}
-                        data-character-id={char.id}
-                        className="snap-start rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF5F9] border border-[#EFE0D7] px-3 py-2 flex items-center justify-between gap-2.5 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_2px_8px_rgba(92,58,46,0.05)]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onSelectCharacter(char)}
-                          aria-label={`Hạng ${rank}: ${char.name}`}
-                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer py-0.5 group"
-                        >
-                          <span className="w-7 h-7 rounded-xl bg-[#EAF4FF] text-[#2E69BD] font-display font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums">
-                            #{rank}
-                          </span>
-
-                          <div className="w-8 h-8 rounded-xl bg-[#FFF3F7] flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-[#FFE0EC]">
-                            {char.imageUrl ? (
-                              <img
-                                src={char.imageUrl}
-                                alt={char.name}
-                                loading="lazy"
-                                decoding="async"
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <span className="font-display font-extrabold text-xs text-[#7A4B3A]">
-                                {(char.name || '?').slice(0, 1).toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="font-display font-bold text-xs sm:text-sm text-[#5C3A2E] truncate group-hover:text-[#B84A73] transition-colors">
-                              {char.name}
-                            </div>
-                            {char.tags && char.tags.length > 0 && (
-                              <div className="text-[10px] font-handwriting text-[#8C5A46] truncate">
-                                {char.tags.slice(0, 3).map((t) => `#${t.replace(/^#/, '')}`).join(' · ')}
-                              </div>
-                            )}
-                          </div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => triggerLike(e, char.id)}
-                          data-testid={`leaderboard-like-btn-${char.id}`}
-                          aria-pressed={isLiked}
-                          aria-label={
-                            isLiked
-                              ? `Đã thả tim cho ${char.name} (${likesCount} tim). Bấm lại để bỏ tim`
-                              : `Thả tim cho ${char.name} (${likesCount} tim)`
-                          }
-                          className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-display font-extrabold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shrink-0 ${
-                            isLiked
-                              ? 'bg-[#FF9EC7] hover:bg-[#FF89BC] text-[#5C3A2E] shadow-xs'
-                              : 'bg-[#FFF4F8] hover:bg-[#FFE3EE] text-[#6B4335] border border-[#F5C5D8]/80'
-                          }`}
-                        >
-                          <Heart
-                            className={`w-3.5 h-3.5 ${
-                              isLiked
-                                ? 'fill-[#E03574] text-[#E03574]'
-                                : 'text-[#C86B8B] fill-transparent'
-                            } ${isPopping ? 'animate-heart-pop' : ''}`}
-                          />
-                          <span className="tabular-nums">{likesCount}</span>
-                          <span className="hidden sm:inline text-[11px]">
-                            {isLiked ? 'Đã tim' : 'Tim'}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                  );
+                })}
               </div>
-            )}
-          </>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 };

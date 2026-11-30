@@ -129,6 +129,7 @@ import {
   commentIdeaInFirestore,
   deleteIdeaFromFirestore,
   ensureFirebaseUserProfile,
+  fetchUserLikedCharacterIdsFromFirestore,
   likeCharacterInFirestore,
   likeIdeaInFirestore,
   pullAquariumFromFirestore,
@@ -1083,6 +1084,24 @@ export default function App() {
     return () => unsubscribe();
   }, [isFirebaseAuthReady, firebaseUser, isFirebaseAdmin, applyRemotePatch]);
 
+  // Sync per-user character like receipts from Firestore when authenticated
+  useEffect(() => {
+    if (!isFirebaseAuthReady || !firebaseUser || !firebaseUser.emailVerified || characters.length === 0) {
+      return;
+    }
+    let cancelled = false;
+    void fetchUserLikedCharacterIdsFromFirestore(characters, firebaseUser).then((remoteLiked) => {
+      if (cancelled || remoteLiked.length === 0) return;
+      setLikedCharacterIds((prev) => {
+        const merged = Array.from(new Set([...prev, ...remoteLiked]));
+        return merged.length === prev.length ? prev : merged;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isFirebaseAuthReady, firebaseUser, characters.length]);
+
   // Pull latest cloud snapshot on startup, tab focus, visibility return, or reconnect
   useEffect(() => {
     void handlePullFromCloud(false);
@@ -1316,7 +1335,23 @@ export default function App() {
       setSelectedChar((prev) => (prev ? applyCharacterLikeDelta(prev, delta) : null));
     }
     if (firebaseUser && firebaseUser.emailVerified && targetChar) {
-      void likeCharacterInFirestore(targetChar, nextLiked);
+      const fbLikeRes = await likeCharacterInFirestore(targetChar, nextLiked);
+      if (fbLikeRes.ok && typeof fbLikeRes.likes === 'number') {
+        const canonicalLikes = fbLikeRes.likes;
+        setLikedCharacterIds((prev) =>
+          fbLikeRes.liked
+            ? Array.from(new Set([...prev, charId]))
+            : prev.filter((id) => id !== charId)
+        );
+        setCharacters((prev) => {
+          const next = prev.map((c) => (c.id === charId ? { ...c, likes: canonicalLikes } : c));
+          latestPayloadRef.current = { ...latestPayloadRef.current, characters: next };
+          return next;
+        });
+        setSelectedChar((prev) =>
+          prev && prev.id === charId ? { ...prev, likes: canonicalLikes } : prev
+        );
+      }
     }
     if (!isAdminLoggedIn) {
       const cloudRes = await toggleCharacterLikeInCloud(charId, nextLiked);
