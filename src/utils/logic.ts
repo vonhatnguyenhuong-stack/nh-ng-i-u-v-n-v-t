@@ -1,4 +1,4 @@
-import { Character, CharacterNoteTopic, CommentItem, IdeaSubmission, PartnerProfile } from '../types';
+import { AnnouncementItem, Character, CharacterNoteTopic, CommentItem, IdeaSubmission, PartnerProfile } from '../types';
 
 export const ADMIN_DEFAULT_PASSWORD = '527';
 
@@ -598,4 +598,114 @@ export function appendAdminCommentToIdea(
     ...idea,
     adminComments: [...existingComments, nextComment],
   };
+}
+
+export function normalizeCharacterDescription(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, 2000);
+}
+
+export function normalizeCharacterAdminNote(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, 300);
+}
+
+export function updateCharacterAdminNoteInList(
+  characters: Character[],
+  charId: string,
+  rawNote: string
+): Character[] {
+  const cleanNote = normalizeCharacterAdminNote(rawNote);
+  return characters.map((char) =>
+    char.id === charId
+      ? {
+          ...char,
+          adminNote: cleanNote || undefined,
+        }
+      : char
+  );
+}
+
+export function updateCharacterCopyInList(
+  characters: Character[],
+  charId: string,
+  rawDescription: string,
+  rawNote: string
+): Character[] {
+  const cleanDesc = normalizeCharacterDescription(rawDescription);
+  const cleanNote = normalizeCharacterAdminNote(rawNote);
+  return characters.map((char) =>
+    char.id === charId
+      ? {
+          ...char,
+          description: cleanDesc || undefined,
+          adminNote: cleanNote || undefined,
+        }
+      : char
+  );
+}
+
+export const MAX_SAVED_ANNOUNCEMENTS = 50;
+
+export function normalizeAnnouncementHistory(raw: unknown): AnnouncementItem[] {
+  if (!Array.isArray(raw)) return [];
+  const map = new Map<string, AnnouncementItem>();
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const content = typeof rec.content === 'string' ? rec.content.trim().slice(0, 2000) : '';
+    if (!content) continue;
+    const rawId = typeof rec.id === 'string' ? rec.id.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) : '';
+    const id = rawId || `ann_${i}_${Date.now()}`;
+    const createdAt =
+      typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt) && rec.createdAt >= 0
+        ? Math.floor(rec.createdAt)
+        : Date.now();
+    const existing = map.get(id);
+    if (!existing || createdAt >= existing.createdAt) {
+      map.set(id, { id, content, createdAt });
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, MAX_SAVED_ANNOUNCEMENTS);
+}
+
+export function addSavedAnnouncement(
+  history: AnnouncementItem[],
+  rawContent: string,
+  now: number = Date.now()
+): AnnouncementItem[] {
+  const cleanContent = typeof rawContent === 'string' ? rawContent.trim().slice(0, 2000) : '';
+  if (!cleanContent) return history;
+
+  const safeNow = Number.isFinite(now) && now >= 0 ? Math.floor(now) : Date.now();
+  const existingIdx = history.findIndex((item) => item.content.trim() === cleanContent);
+
+  if (existingIdx !== -1) {
+    const updatedItem: AnnouncementItem = {
+      ...history[existingIdx],
+      content: cleanContent,
+      createdAt: safeNow,
+    };
+    return [updatedItem, ...history.filter((_, idx) => idx !== existingIdx)].slice(
+      0,
+      MAX_SAVED_ANNOUNCEMENTS
+    );
+  }
+
+  const newItem: AnnouncementItem = {
+    id: `ann_${safeNow}_${Math.random().toString(36).slice(2, 6)}`,
+    content: cleanContent,
+    createdAt: safeNow,
+  };
+  return [newItem, ...history].slice(0, MAX_SAVED_ANNOUNCEMENTS);
+}
+
+export function removeSavedAnnouncement(
+  history: AnnouncementItem[],
+  id: string
+): AnnouncementItem[] {
+  return history.filter((item) => item.id !== id);
 }

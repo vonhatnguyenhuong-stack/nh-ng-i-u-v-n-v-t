@@ -6,8 +6,6 @@ import {
   SkipForward,
   Shuffle,
   ListMusic,
-  Lock,
-  ShieldCheck,
   ArrowLeft,
   Megaphone,
   Edit3,
@@ -21,7 +19,7 @@ import {
   Candy,
   Sparkles,
   Type,
-  RefreshCw,
+  History,
 } from 'lucide-react';
 import { CoverScreen } from './components/CoverScreen';
 import { CharacterList } from './components/CharacterList';
@@ -41,6 +39,7 @@ import { SthAboutCharPanel } from './components/SthAboutCharPanel';
 import { PartnersPanel } from './components/PartnersPanel';
 import { EditableTitle } from './components/EditableTitle';
 import { CharacterLeaderboard } from './components/CharacterLeaderboard';
+import { AnnouncementHistoryModal } from './components/AnnouncementHistoryModal';
 import {
   InlinePlaylistPanel,
   InlineRoleplayPanel,
@@ -62,6 +61,7 @@ import {
   SiteTitles,
   AquariumSyncPayload,
   CommentItem,
+  AnnouncementItem,
 } from './types';
 import {
   ADMIN_DEFAULT_PASSWORD,
@@ -81,6 +81,13 @@ import {
   DEFAULT_PARTNERS,
   normalizePartnersList,
   mergeIdeasLists,
+  normalizeCharacterDescription,
+  normalizeCharacterAdminNote,
+  updateCharacterAdminNoteInList,
+  updateCharacterCopyInList,
+  normalizeAnnouncementHistory,
+  addSavedAnnouncement,
+  removeSavedAnnouncement,
 } from './utils/logic';
 import {
   DEFAULT_WEB_MUSIC,
@@ -98,14 +105,17 @@ import {
 } from './utils/titles';
 import {
   CloudSyncStatus,
+  DEFAULT_SYNC_ENDPOINT,
   getConfiguredSyncEndpoint,
   saveConfiguredSyncEndpoint,
   getLastLocalSyncTimestamp,
   setLastLocalSyncTimestamp,
+  getOrCreateDeviceId,
   sanitizeSyncPayload,
   shouldAcceptRemoteSnapshot,
   pullCloudSnapshot,
   pushCloudSnapshot,
+  subscribeCloudSyncStream,
   pushGuestEventToCloud,
   toggleCharacterLikeInCloud,
   fetchIdeasFromCloud,
@@ -137,6 +147,8 @@ import {
   submitArtworkToFirestore,
   submitIdeaToFirestore,
   subscribeAquariumRealtime,
+  updateCharacterAdminNoteInFirestore,
+  updateCharacterCopyInFirestore,
 } from './utils/firebaseSync';
 import { saveArtworkToDB, getAllArtworksFromDB, deleteArtworkFromDB } from './utils/db';
 
@@ -344,8 +356,20 @@ export default function App() {
       'Chào mừng bạn đến với cửa tiệm cá cảnh của em Seally 🐚 Khám phá các tệp pastel bên dưới nhé!'
     );
   });
+  const [announcementHistory, setAnnouncementHistory] = useState<AnnouncementItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('fb_site_announcement_history');
+      if (!saved) return [];
+      return normalizeAnnouncementHistory(JSON.parse(saved));
+    } catch {
+      return [];
+    }
+  });
   const [isEditingNotice, setIsEditingNotice] = useState(false);
   const [noticeDraft, setNoticeDraft] = useState(announcement);
+  const [saveNoticeToHistory, setSaveNoticeToHistory] = useState(false);
+  const [savePrevNoticeToHistory, setSavePrevNoticeToHistory] = useState(false);
+  const [isAnnouncementHistoryOpen, setIsAnnouncementHistoryOpen] = useState(false);
 
   // Core Data: Characters, Default Tags, Roleplay Scenarios, Character Notes (Tệp 6), Connect Links
   const [characters, setCharacters] = useState<Character[]>(() => {
@@ -566,6 +590,14 @@ export default function App() {
   }, [announcement]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem('fb_site_announcement_history', JSON.stringify(announcementHistory));
+    } catch (e) {
+      console.warn('Could not persist announcement history', e);
+    }
+  }, [announcementHistory]);
+
+  useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [inCoverView, isKhoAnhOpen]);
 
@@ -658,8 +690,11 @@ export default function App() {
   const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
   const [firebaseAuthError, setFirebaseAuthError] = useState<string | null>(null);
 
-  const isApplyingRemoteRef = useRef<boolean>(false);
+  const remoteVersionRef = useRef<number>(0);
+  const lastSeenRemoteVersionRef = useRef<number>(0);
   const hasMountedSyncRef = useRef<boolean>(false);
+  const isPushingRef = useRef<boolean>(false);
+  const queuedPushPayloadRef = useRef<AquariumSyncPayload | null>(null);
   const pushTimerRef = useRef<number | null>(null);
   const latestPayloadRef = useRef<AquariumSyncPayload>({
     characters: [],
@@ -673,6 +708,7 @@ export default function App() {
     submittedIdeas: [],
     siteTitles: DEFAULT_SITE_TITLES,
     announcement: '',
+    announcementHistory: [],
   });
 
   const buildCurrentSyncPayload = useCallback(
@@ -688,6 +724,7 @@ export default function App() {
       submittedIdeas,
       siteTitles,
       announcement,
+      announcementHistory,
     }),
     [
       characters,
@@ -701,13 +738,14 @@ export default function App() {
       submittedIdeas,
       siteTitles,
       announcement,
+      announcementHistory,
     ]
   );
 
   latestPayloadRef.current = buildCurrentSyncPayload();
 
   const applySyncedPayload = useCallback((payload: AquariumSyncPayload, updatedAt: number) => {
-    isApplyingRemoteRef.current = true;
+    remoteVersionRef.current += 1;
     latestPayloadRef.current = payload;
     setCharacters(payload.characters);
     setDefaultTags(payload.defaultTags);
@@ -720,15 +758,13 @@ export default function App() {
     setSubmittedIdeas(payload.submittedIdeas);
     setSiteTitles(payload.siteTitles);
     setAnnouncement(payload.announcement);
+    setAnnouncementHistory(normalizeAnnouncementHistory(payload.announcementHistory));
     setNoticeDraft(payload.announcement);
     setLastLocalSyncTimestamp(updatedAt);
-    window.setTimeout(() => {
-      isApplyingRemoteRef.current = false;
-    }, 100);
   }, []);
 
   const applyRemotePatch = useCallback((patch: Partial<AquariumSyncPayload>, updatedAt: number) => {
-    isApplyingRemoteRef.current = true;
+    remoteVersionRef.current += 1;
     if (patch.characters) setCharacters(patch.characters);
     if (patch.defaultTags) setDefaultTags(patch.defaultTags);
     if (patch.roleplayScenarios) setRoleplayScenarios(patch.roleplayScenarios);
@@ -743,6 +779,9 @@ export default function App() {
       setAnnouncement(patch.announcement);
       setNoticeDraft(patch.announcement);
     }
+    if (patch.announcementHistory !== undefined) {
+      setAnnouncementHistory(normalizeAnnouncementHistory(patch.announcementHistory));
+    }
     latestPayloadRef.current = {
       ...latestPayloadRef.current,
       ...patch,
@@ -751,11 +790,12 @@ export default function App() {
         patch.webMusic && patch.webMusic.length > 0
           ? patch.webMusic
           : latestPayloadRef.current.webMusic,
+      announcementHistory:
+        patch.announcementHistory !== undefined
+          ? normalizeAnnouncementHistory(patch.announcementHistory)
+          : latestPayloadRef.current.announcementHistory,
     };
     setLastLocalSyncTimestamp(updatedAt);
-    window.setTimeout(() => {
-      isApplyingRemoteRef.current = false;
-    }, 100);
   }, []);
 
   const refreshIdeas = useCallback(async () => {
@@ -880,7 +920,10 @@ export default function App() {
   );
 
   const pushLatestSnapshotNow = useCallback(
-    async (overridePayload?: AquariumSyncPayload): Promise<boolean> => {
+    async (
+      overridePayload?: AquariumSyncPayload,
+      options?: { keepalive?: boolean }
+    ): Promise<boolean> => {
       if (pushTimerRef.current) {
         window.clearTimeout(pushTimerRef.current);
         pushTimerRef.current = null;
@@ -894,34 +937,61 @@ export default function App() {
         }));
         return false;
       }
-      setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: undefined }));
 
-      let firestoreSaved = false;
-      if (firebaseUser && isFirebaseAdmin) {
-        const fbTs = await pushAquariumToFirestore(payload, firebaseUser);
-        setLastLocalSyncTimestamp(fbTs);
-        firestoreSaved = true;
-      }
-
-      const res = await pushCloudSnapshot(payload, ADMIN_DEFAULT_PASSWORD, customSyncEndpoint);
-      if (firestoreSaved || (res.ok && res.snapshot)) {
-        const ts = res.snapshot?.updatedAt || Date.now();
-        setSyncStatus({
-          state: 'synced',
-          lastSyncedAt: ts,
-          endpoint: firestoreSaved ? 'Firebase Firestore' : customSyncEndpoint,
-          message: firestoreSaved ? 'Đã lưu lên Firebase Cloud' : 'Đã lưu lên Cloud',
-        });
+      if (isPushingRef.current) {
+        queuedPushPayloadRef.current = payload;
+        if (options?.keepalive) {
+          void pushCloudSnapshot(payload, ADMIN_DEFAULT_PASSWORD, customSyncEndpoint, {
+            keepalive: true,
+          });
+        }
         return true;
       }
-      setSyncStatus((prev) => ({
-        ...prev,
-        state: res.offline ? 'offline' : 'error',
-        message: res.offline
-          ? 'Ngoại tuyến · Lưu localStorage'
-          : 'Đã lưu cục bộ (localStorage)',
-      }));
-      return false;
+
+      isPushingRef.current = true;
+      setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: undefined }));
+
+      try {
+        let firestoreSaved = false;
+        if (firebaseUser && isFirebaseAdmin) {
+          const fbTs = await pushAquariumToFirestore(payload, firebaseUser);
+          setLastLocalSyncTimestamp(fbTs);
+          firestoreSaved = true;
+        }
+
+        const res = await pushCloudSnapshot(
+          payload,
+          ADMIN_DEFAULT_PASSWORD,
+          customSyncEndpoint,
+          options
+        );
+        if (firestoreSaved || (res.ok && res.snapshot)) {
+          const ts = res.snapshot?.updatedAt || Date.now();
+          setLastLocalSyncTimestamp(ts);
+          setSyncStatus({
+            state: 'synced',
+            lastSyncedAt: ts,
+            endpoint: firestoreSaved ? 'Firebase Firestore' : customSyncEndpoint,
+            message: firestoreSaved ? 'Đã lưu lên Firebase Cloud' : 'Đã lưu lên Cloud',
+          });
+          return true;
+        }
+        setSyncStatus((prev) => ({
+          ...prev,
+          state: res.offline ? 'offline' : 'error',
+          message: res.offline
+            ? 'Ngoại tuyến · Lưu localStorage'
+            : 'Đã lưu cục bộ (localStorage)',
+        }));
+        return false;
+      } finally {
+        isPushingRef.current = false;
+        const queued = queuedPushPayloadRef.current;
+        if (queued) {
+          queuedPushPayloadRef.current = null;
+          void pushLatestSnapshotNow(queued);
+        }
+      }
     },
     [customSyncEndpoint, firebaseUser, isFirebaseAdmin]
   );
@@ -1006,13 +1076,14 @@ export default function App() {
         setIsAdminLoggedIn(true);
         setIsEditMode(true);
         const fbRes = await pullAquariumFromFirestore(true, user);
-        if (!fbRes.hasRemoteData) {
+        const localTs = getLastLocalSyncTimestamp();
+        if (!fbRes.hasRemoteData || (localTs > fbRes.updatedAt + 1500)) {
           await pushAquariumToFirestore(latestPayloadRef.current, user);
           setSyncStatus({
             state: 'synced',
             lastSyncedAt: Date.now(),
             endpoint: 'Firebase Firestore',
-            message: 'Đã khởi tạo dữ liệu lên Firebase',
+            message: 'Đã đồng bộ dữ liệu lên Firebase',
           });
         } else {
           applySyncedPayload(fbRes.payload, fbRes.updatedAt);
@@ -1066,23 +1137,49 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  // Real-time Firebase Firestore listener for ALL devices (Admin + public visitors)
   useEffect(() => {
-    if (!isFirebaseAuthReady || !firebaseUser || !firebaseUser.emailVerified) return;
+    if (!isFirebaseAuthReady) return;
     const unsubscribe = subscribeAquariumRealtime(
       firebaseUser,
       isFirebaseAdmin,
       (patch, updatedAt) => {
-        applyRemotePatch(patch, updatedAt);
+        if (isPushingRef.current || pushTimerRef.current !== null) return;
+        const currentLocalTs = getLastLocalSyncTimestamp();
+        if (currentLocalTs > 0 && updatedAt > 0 && updatedAt < currentLocalTs - 1500) {
+          return;
+        }
+        applyRemotePatch(patch, Math.max(updatedAt, currentLocalTs));
         setSyncStatus((prev) => ({
           ...prev,
           state: 'synced',
-          lastSyncedAt: updatedAt,
+          lastSyncedAt: Math.max(updatedAt, prev.lastSyncedAt),
           endpoint: 'Firebase Firestore',
         }));
       }
     );
     return () => unsubscribe();
   }, [isFirebaseAuthReady, firebaseUser, isFirebaseAdmin, applyRemotePatch]);
+
+  // Real-time Server-Sent Events (/api/sync/stream) for immediate cross-device sync
+  useEffect(() => {
+    if (customSyncEndpoint !== DEFAULT_SYNC_ENDPOINT) return;
+    const localDeviceId = getOrCreateDeviceId();
+    const unsubscribe = subscribeCloudSyncStream((snapshot) => {
+      if (snapshot.updatedBy === localDeviceId) return;
+      if (isPushingRef.current || pushTimerRef.current !== null) return;
+      const currentLocalTs = getLastLocalSyncTimestamp();
+      if (snapshot.updatedAt <= currentLocalTs) return;
+      applySyncedPayload(snapshot.data, snapshot.updatedAt);
+      setSyncStatus({
+        state: 'synced',
+        lastSyncedAt: snapshot.updatedAt,
+        endpoint: DEFAULT_SYNC_ENDPOINT,
+        message: 'Đã đồng bộ tức thì',
+      });
+    });
+    return () => unsubscribe();
+  }, [customSyncEndpoint, applySyncedPayload]);
 
   // Sync per-user character like receipts from Firestore when authenticated
   useEffect(() => {
@@ -1102,12 +1199,23 @@ export default function App() {
     };
   }, [isFirebaseAuthReady, firebaseUser, characters.length]);
 
-  // Pull latest cloud snapshot on startup, tab focus, visibility return, or reconnect
+  // Pull latest cloud snapshot on startup, tab focus, visibility return, reconnect, and periodic fallback
   useEffect(() => {
     void handlePullFromCloud(false);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         void handlePullFromCloud(false);
+      } else if (
+        document.visibilityState === 'hidden' &&
+        isAdminLoggedIn &&
+        pushTimerRef.current !== null
+      ) {
+        void pushLatestSnapshotNow(latestPayloadRef.current, { keepalive: true });
+      }
+    };
+    const onPageHide = () => {
+      if (isAdminLoggedIn && pushTimerRef.current !== null) {
+        void pushLatestSnapshotNow(latestPayloadRef.current, { keepalive: true });
       }
     };
     const onFocusOrOnline = () => {
@@ -1120,33 +1228,54 @@ export default function App() {
         message: 'Ngoại tuyến · Lưu localStorage',
       }));
     };
+    const pollInterval = window.setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        !isPushingRef.current &&
+        pushTimerRef.current === null
+      ) {
+        void handlePullFromCloud(false);
+      }
+    }, 15000);
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
     window.addEventListener('focus', onFocusOrOnline);
     window.addEventListener('online', onFocusOrOnline);
     window.addEventListener('offline', onOffline);
     return () => {
+      window.clearInterval(pollInterval);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('focus', onFocusOrOnline);
       window.removeEventListener('online', onFocusOrOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [handlePullFromCloud]);
+  }, [handlePullFromCloud, isAdminLoggedIn, pushLatestSnapshotNow]);
 
-  // Auto-push debounced whenever Admin modifies any synced data
+  // Immediate auto-push (120ms coalesce) whenever Admin modifies any synced data
   useEffect(() => {
     if (!hasMountedSyncRef.current) {
       hasMountedSyncRef.current = true;
+      lastSeenRemoteVersionRef.current = remoteVersionRef.current;
       return;
     }
-    if (!isAdminLoggedIn || isApplyingRemoteRef.current) return;
+    if (lastSeenRemoteVersionRef.current !== remoteVersionRef.current) {
+      lastSeenRemoteVersionRef.current = remoteVersionRef.current;
+      return;
+    }
+    if (!isAdminLoggedIn) return;
 
     if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     pushTimerRef.current = window.setTimeout(() => {
+      pushTimerRef.current = null;
       void pushLatestSnapshotNow();
-    }, 500);
+    }, 120);
 
     return () => {
-      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+      if (pushTimerRef.current) {
+        window.clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = null;
+      }
     };
   }, [
     isAdminLoggedIn,
@@ -1161,6 +1290,7 @@ export default function App() {
     submittedIdeas,
     siteTitles,
     announcement,
+    announcementHistory,
     pushLatestSnapshotNow,
   ]);
 
@@ -1422,6 +1552,49 @@ export default function App() {
     if (selectedChar?.id === id) {
       setIsCharDetailOpen(false);
       setSelectedChar(null);
+    }
+  };
+
+  const handleUpdateCharacterAdminNote = (charId: string, rawNote: string) => {
+    if (!isAdminLoggedIn) return;
+    const cleanNote = normalizeCharacterAdminNote(rawNote);
+    setCharacters((prev) => {
+      const next = updateCharacterAdminNoteInList(prev, charId, cleanNote);
+      latestPayloadRef.current = { ...latestPayloadRef.current, characters: next };
+      return next;
+    });
+    setSelectedChar((prev) =>
+      prev && prev.id === charId ? { ...prev, adminNote: cleanNote || undefined } : prev
+    );
+    if (firebaseUser && firebaseUser.emailVerified && isFirebaseAdmin) {
+      void updateCharacterAdminNoteInFirestore(charId, cleanNote);
+    }
+  };
+
+  const handleUpdateCharacterCopy = (
+    charId: string,
+    rawDescription: string,
+    rawNote: string
+  ) => {
+    if (!isAdminLoggedIn) return;
+    const cleanDesc = normalizeCharacterDescription(rawDescription);
+    const cleanNote = normalizeCharacterAdminNote(rawNote);
+    setCharacters((prev) => {
+      const next = updateCharacterCopyInList(prev, charId, cleanDesc, cleanNote);
+      latestPayloadRef.current = { ...latestPayloadRef.current, characters: next };
+      return next;
+    });
+    setSelectedChar((prev) =>
+      prev && prev.id === charId
+        ? {
+            ...prev,
+            description: cleanDesc || undefined,
+            adminNote: cleanNote || undefined,
+          }
+        : prev
+    );
+    if (firebaseUser && firebaseUser.emailVerified && isFirebaseAdmin) {
+      void updateCharacterCopyInFirestore(charId, cleanDesc, cleanNote);
     }
   };
 
@@ -1768,12 +1941,49 @@ export default function App() {
     }
   };
 
+  const handleSaveAnnouncementToHistory = useCallback((content: string) => {
+    setAnnouncementHistory((prev) => {
+      const next = addSavedAnnouncement(prev, content);
+      latestPayloadRef.current = { ...latestPayloadRef.current, announcementHistory: next };
+      return next;
+    });
+  }, []);
+
+  const handleDeleteSavedAnnouncement = useCallback((id: string) => {
+    setAnnouncementHistory((prev) => {
+      const next = removeSavedAnnouncement(prev, id);
+      latestPayloadRef.current = { ...latestPayloadRef.current, announcementHistory: next };
+      return next;
+    });
+  }, []);
+
   const handleSaveNotice = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!noticeDraft.trim()) return;
     const trimmed = noticeDraft.trim();
+    if (!trimmed) return;
+
+    const now = Date.now();
+    let nextHistory = announcementHistory;
+    const prevTrimmed = announcement.trim();
+
+    if (savePrevNoticeToHistory && prevTrimmed && prevTrimmed !== trimmed) {
+      nextHistory = addSavedAnnouncement(nextHistory, prevTrimmed, now - 1);
+    }
+    if (saveNoticeToHistory) {
+      nextHistory = addSavedAnnouncement(nextHistory, trimmed, now);
+    }
+
     setAnnouncement(trimmed);
-    latestPayloadRef.current = { ...latestPayloadRef.current, announcement: trimmed };
+    if (nextHistory !== announcementHistory) {
+      setAnnouncementHistory(nextHistory);
+    }
+    latestPayloadRef.current = {
+      ...latestPayloadRef.current,
+      announcement: trimmed,
+      announcementHistory: nextHistory,
+    };
+    setSaveNoticeToHistory(false);
+    setSavePrevNoticeToHistory(false);
     setIsEditingNotice(false);
   };
 
@@ -2116,29 +2326,8 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Right: Sync Refresh + Edit Titles Toggle + Admin Button + 3 Lineless Heart Icons */}
+                {/* Right: Edit Titles Toggle (Admin only) + 3 Lineless Heart Icons (Blue=Sync, Yellow=Admin) */}
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => void handlePullFromCloud(true)}
-                    title={getSyncStatusLabel(syncStatus)}
-                    aria-label="Đồng bộ / Tải lại dữ liệu mới nhất"
-                    className={`min-h-[44px] sm:min-h-0 px-3 sm:px-3 py-1.5 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer lineless-btn active:scale-95 whitespace-nowrap shrink-0 ${
-                      syncStatus.state === 'syncing'
-                        ? 'bg-[#FFE885] text-[#5C3A2E]'
-                        : syncStatus.state === 'offline'
-                        ? 'bg-[#FFF3CC] text-[#7A4B3A]'
-                        : 'bg-[#FFFDF9] hover:bg-[#E8F5FC] text-[#5C3A2E]'
-                    }`}
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 text-[#367ADF] ${
-                        syncStatus.state === 'syncing' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span className="hidden sm:inline">Đồng bộ</span>
-                  </button>
-
                   {isAdminLoggedIn && (
                     <button
                       type="button"
@@ -2155,33 +2344,45 @@ export default function App() {
                     </button>
                   )}
 
-                  <button
-                    onClick={() => openAdminAtTab(isAdminLoggedIn ? 'sync' : 'music')}
-                    aria-label={isAdminLoggedIn ? 'Mở Bảng Quản Trị Admin' : 'Đăng nhập Admin'}
-                    className={`min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer lineless-btn active:scale-95 whitespace-nowrap shrink-0 ${
-                      isAdminLoggedIn
-                        ? 'bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E]'
-                        : 'bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E]'
-                    }`}
-                  >
-                    {isAdminLoggedIn ? (
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                    ) : (
-                      <Lock className="w-3.5 h-3.5" />
-                    )}
-                    <span>{isAdminLoggedIn ? 'Admin ✓' : 'Admin'}</span>
-                  </button>
-
-                  {/* 3 Cute Lineless Heart Window Icons Top-Right */}
-                  <div className="flex items-center gap-1.5" aria-hidden="true">
-                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
-                      <Heart className="w-3.5 h-3.5 fill-[#8ECAE6] text-[#5BAAD2]" />
-                    </span>
-                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
-                      <Heart className="w-3.5 h-3.5 fill-[#FFE885] text-[#F5C542]" />
-                    </span>
-                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
-                      <Heart className="w-3.5 h-3.5 fill-[#A8E6CF] text-[#7CCFA8]" />
+                  {/* 3 Cute Lineless Heart Window Icons Top-Right (Blue = Sync, Yellow = Admin) */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="heart-sync-btn"
+                      onClick={() => void handlePullFromCloud(true)}
+                      title={getSyncStatusLabel(syncStatus)}
+                      aria-label="Đồng bộ trang web"
+                      className={`w-8 h-8 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5BAAD2] ${
+                        syncStatus.state === 'syncing' ? 'ring-2 ring-[#8ECAE6]' : ''
+                      }`}
+                    >
+                      <Heart
+                        className={`w-4 h-4 fill-[#8ECAE6] text-[#5BAAD2] ${
+                          syncStatus.state === 'syncing' ? 'animate-pulse' : ''
+                        }`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="heart-admin-btn"
+                      onClick={() => openAdminAtTab(isAdminLoggedIn ? 'sync' : 'music')}
+                      title={
+                        isAdminLoggedIn
+                          ? 'Admin đã đăng nhập · Bấm để mở bảng quản trị'
+                          : 'Đăng nhập Admin'
+                      }
+                      aria-label={isAdminLoggedIn ? 'Mở Bảng Quản Trị Admin' : 'Đăng nhập Admin'}
+                      className={`w-8 h-8 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center cursor-pointer transition-transform hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C542] ${
+                        isAdminLoggedIn ? 'ring-2 ring-[#F5C542]/80' : ''
+                      }`}
+                    >
+                      <Heart className="w-4 h-4 fill-[#FFE885] text-[#F5C542]" />
+                    </button>
+                    <span
+                      aria-hidden="true"
+                      className="w-8 h-8 rounded-full bg-[#FFFDF9]/90 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center"
+                    >
+                      <Heart className="w-4 h-4 fill-[#A8E6CF] text-[#7CCFA8]" />
                     </span>
                   </div>
                 </div>
@@ -2342,75 +2543,135 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Scrolling Marquee Announcement Bar (Lineless soft buttercream tint) */}
-                    <div className="rounded-2xl bg-[#FFF6CC] px-3.5 py-2 flex items-center gap-2 shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)]">
-                      <span className="flex items-center gap-1 text-[10px] font-display font-bold uppercase tracking-wider text-[#5C3A2E] shrink-0">
-                        <Megaphone className="w-3.5 h-3.5 text-[#367ADF]" />
-                        <EditableTitle
-                          value={siteTitles.announcementLabel}
-                          onSave={(val) => handleUpdateTitle('announcementLabel', val)}
-                          isEditable={isAdminLoggedIn && isEditMode}
-                          editLabel="nhãn Thông Báo"
-                          className="inline"
-                        />
-                      </span>
-
-                      {isEditingNotice ? (
-                        <form onSubmit={handleSaveNotice} className="flex-1 flex items-center gap-1">
-                          <input
-                            type="text"
-                            value={noticeDraft}
-                            onChange={(e) => setNoticeDraft(e.target.value)}
-                            className="flex-1 min-w-0 px-2.5 py-1 rounded-xl text-xs font-body outline-none bg-[#FFFDF9] focus:ring-2 focus:ring-[#8ECAE6]"
-                            autoFocus
+                    {/* Scrolling Marquee Announcement Bar (Clickable to view Admin-approved old announcements) */}
+                    <div className="rounded-2xl bg-[#FFF6CC] px-3.5 py-2 flex flex-col gap-1.5 shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="flex items-center gap-1 text-[10px] font-display font-bold uppercase tracking-wider text-[#5C3A2E] shrink-0">
+                          <Megaphone className="w-3.5 h-3.5 text-[#367ADF]" />
+                          <EditableTitle
+                            value={siteTitles.announcementLabel}
+                            onSave={(val) => handleUpdateTitle('announcementLabel', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="nhãn Thông Báo"
+                            className="inline"
                           />
-                          <button
-                            type="submit"
-                            className="p-1.5 rounded-xl bg-[#A8E6CF] lineless-btn cursor-pointer"
-                            title="Lưu"
-                          >
-                            <Check className="w-3 h-3" />
-                          </button>
+                        </span>
+
+                        {isEditingNotice ? (
+                          <form onSubmit={handleSaveNotice} className="flex-1 flex items-center gap-1 min-w-0">
+                            <input
+                              type="text"
+                              data-testid="announcement-edit-input"
+                              value={noticeDraft}
+                              onChange={(e) => setNoticeDraft(e.target.value)}
+                              className="flex-1 min-w-0 px-2.5 py-1 rounded-xl text-xs font-body outline-none bg-[#FFFDF9] focus:ring-2 focus:ring-[#8ECAE6] select-text"
+                              autoFocus
+                            />
+                            <button
+                              type="submit"
+                              data-testid="announcement-save-btn"
+                              className="p-1.5 rounded-xl bg-[#A8E6CF] lineless-btn cursor-pointer shrink-0"
+                              title="Lưu"
+                            >
+                              <Check className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNoticeDraft(announcement);
+                                setSaveNoticeToHistory(false);
+                                setSavePrevNoticeToHistory(false);
+                                setIsEditingNotice(false);
+                              }}
+                              className="p-1.5 rounded-xl bg-[#DDF1FA] lineless-btn cursor-pointer shrink-0"
+                              title="Hủy"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </form>
+                        ) : (
                           <button
                             type="button"
+                            data-testid="announcement-open-history-btn"
+                            onClick={() => setIsAnnouncementHistoryOpen(true)}
+                            title="Bấm để đọc các thông báo cũ đã được Admin lưu"
+                            aria-label="Đọc các thông báo cũ đã lưu"
+                            className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer group rounded-xl py-0.5 hover:bg-[#FFE885]/45 px-1 transition-colors"
+                          >
+                            <div
+                              data-testid="announcement-marquee-viewport"
+                              className="flex-1 min-w-0 overflow-hidden relative h-5 flex items-center"
+                            >
+                              <div
+                                data-testid="announcement-marquee-track"
+                                className="animate-marquee-track text-xs font-handwriting font-semibold text-[#5C3A2E]"
+                              >
+                                <span className="pr-12">{announcement}</span>
+                                <span className="pr-12" aria-hidden="true">
+                                  {announcement}
+                                </span>
+                              </div>
+                            </div>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF9]/90 group-hover:bg-[#FFFDF9] text-[#367ADF] text-[10px] font-display font-bold shrink-0 shadow-[0_1px_3px_rgba(92,58,46,0.08)]">
+                              <History className="w-2.5 h-2.5" />
+                              <span>
+                                {announcementHistory.length > 0
+                                  ? `Tin cũ (${announcementHistory.length})`
+                                  : 'Tin cũ'}
+                              </span>
+                            </span>
+                          </button>
+                        )}
+
+                        {isAdminLoggedIn && !isEditingNotice && (
+                          <button
+                            type="button"
+                            data-testid="announcement-edit-btn"
                             onClick={() => {
                               setNoticeDraft(announcement);
-                              setIsEditingNotice(false);
+                              setSaveNoticeToHistory(false);
+                              setSavePrevNoticeToHistory(false);
+                              setIsEditingNotice(true);
                             }}
-                            className="p-1.5 rounded-xl bg-[#DDF1FA] lineless-btn cursor-pointer"
-                            title="Hủy"
+                            title="Admin: Chỉnh sửa thông báo"
+                            aria-label="Admin: Chỉnh sửa thông báo"
+                            className="p-1 rounded-xl hover:bg-[#FFE885] cursor-pointer shrink-0"
                           >
-                            <X className="w-3 h-3" />
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                        </form>
-                      ) : (
-                        <div
-                          data-testid="announcement-marquee-viewport"
-                          className="flex-1 min-w-0 overflow-hidden relative h-5 flex items-center"
-                        >
-                          <div
-                            data-testid="announcement-marquee-track"
-                            className="animate-marquee-track text-xs font-handwriting font-semibold text-[#5C3A2E]"
-                          >
-                            <span className="pr-12">{announcement}</span>
-                            <span className="pr-12" aria-hidden="true">
-                              {announcement}
-                            </span>
-                          </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
 
-                      {isAdminLoggedIn && !isEditingNotice && (
-                        <button
-                          onClick={() => {
-                            setNoticeDraft(announcement);
-                            setIsEditingNotice(true);
-                          }}
-                          title="Admin: Chỉnh sửa thông báo"
-                          className="p-1 rounded-xl hover:bg-[#FFE885] cursor-pointer shrink-0"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
+                      {isAdminLoggedIn && isEditingNotice && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-1 pt-0.5 text-[10.5px] font-body font-semibold text-[#5C3A2E]">
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              data-testid="save-new-announcement-checkbox"
+                              checked={saveNoticeToHistory}
+                              onChange={(e) => setSaveNoticeToHistory(e.target.checked)}
+                              className="rounded accent-[#367ADF] cursor-pointer"
+                            />
+                            <span>Đồng ý lưu thông báo này vào mục thông báo cũ</span>
+                          </label>
+                          {announcement.trim() &&
+                            noticeDraft.trim() &&
+                            announcement.trim() !== noticeDraft.trim() &&
+                            !announcementHistory.some(
+                              (item) => item.content.trim() === announcement.trim()
+                            ) && (
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#367ADF]">
+                                <input
+                                  type="checkbox"
+                                  data-testid="save-prev-announcement-checkbox"
+                                  checked={savePrevNoticeToHistory}
+                                  onChange={(e) => setSavePrevNoticeToHistory(e.target.checked)}
+                                  className="rounded accent-[#367ADF] cursor-pointer"
+                                />
+                                <span>Lưu thêm thông báo trước đó</span>
+                              </label>
+                            )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -2678,6 +2939,8 @@ export default function App() {
                           }}
                           onToggleFavorite={handleToggleFavorite}
                           onLikeCharacter={handleLikeCharacter}
+                          onUpdateAdminNote={handleUpdateCharacterAdminNote}
+                          onUpdateCharacterCopy={handleUpdateCharacterCopy}
                           onOpenAddChar={() => setIsAddCharModalOpen(true)}
                           onDeleteChar={(id, e) => {
                             e.stopPropagation();
@@ -2913,6 +3176,16 @@ export default function App() {
             isOpen={isAddMusicModalOpen}
             onClose={() => setIsAddMusicModalOpen(false)}
             onSave={handleAddWebMusic}
+          />
+
+          <AnnouncementHistoryModal
+            isOpen={isAnnouncementHistoryOpen}
+            onClose={() => setIsAnnouncementHistoryOpen(false)}
+            currentAnnouncement={announcement}
+            savedAnnouncements={announcementHistory}
+            isAdminLoggedIn={isAdminLoggedIn}
+            onSaveAnnouncementToHistory={handleSaveAnnouncementToHistory}
+            onDeleteSavedAnnouncement={handleDeleteSavedAnnouncement}
           />
 
           <AdminModal

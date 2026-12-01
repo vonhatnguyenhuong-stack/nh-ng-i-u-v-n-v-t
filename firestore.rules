@@ -84,6 +84,22 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAnnouncementHistory(listVal) {
+      return listVal is list &&
+        listVal.size() <= 50 &&
+        (listVal.size() == 0 || (
+          listVal[0] is map &&
+          listVal[0].keys().hasAll(['id', 'content', 'createdAt']) &&
+          listVal[0].keys().hasOnly(['id', 'content', 'createdAt']) &&
+          isValidId(listVal[0].id) &&
+          listVal[0].content is string &&
+          listVal[0].content.size() >= 1 &&
+          listVal[0].content.size() <= 2000 &&
+          listVal[0].createdAt is number &&
+          listVal[0].createdAt >= 0
+        ));
+    }
+
     function isValidAquariumConfig(data) {
       return data.keys().hasAll([
           'announcement',
@@ -97,6 +113,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'announcement',
+          'announcementHistory',
           'defaultTags',
           'connectLinks',
           'partners',
@@ -106,6 +123,7 @@ service cloud.firestore {
           'updatedAt'
         ]) &&
         data.announcement is string && data.announcement.size() >= 1 && data.announcement.size() <= 2000 &&
+        (!('announcementHistory' in data) || isValidAnnouncementHistory(data.announcementHistory)) &&
         isValidStringList(data.defaultTags, 40) &&
         data.connectLinks is map &&
         data.connectLinks.keys().hasOnly(['facebook', 'discord', 'forms', 'ngl']) &&
@@ -153,6 +171,7 @@ service cloud.firestore {
           'name',
           'tags',
           'description',
+          'adminNote',
           'imageUrl',
           'googleAiUrl',
           'storyUrl',
@@ -169,6 +188,7 @@ service cloud.firestore {
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         isValidStringList(data.tags, 20) &&
         isOptionalString(data, 'description', 2000) &&
+        isOptionalString(data, 'adminNote', 300) &&
         isOptionalString(data, 'imageUrl', 600000) &&
         isOptionalString(data, 'googleAiUrl', 1000) &&
         isOptionalString(data, 'storyUrl', 1000) &&
@@ -373,6 +393,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'announcement',
+          'announcementHistory',
           'defaultTags',
           'connectLinks',
           'partners',
@@ -424,6 +445,7 @@ service cloud.firestore {
             'name',
             'tags',
             'description',
+            'adminNote',
             'imageUrl',
             'googleAiUrl',
             'storyUrl',

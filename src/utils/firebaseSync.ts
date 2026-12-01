@@ -23,6 +23,7 @@ import {
   OperationType,
 } from '../firebase';
 import {
+  AnnouncementItem,
   AquariumSyncPayload,
   Artwork,
   Character,
@@ -34,7 +35,7 @@ import {
   PlaylistItem,
   RoleplayScenario,
 } from '../types';
-import { DEFAULT_PARTNERS, normalizePartnersList } from './logic';
+import { DEFAULT_PARTNERS, normalizeAnnouncementHistory, normalizePartnersList } from './logic';
 import { createDefaultWebMusic, hydrateDefaultPreviews } from './defaultPlaylist';
 import { DEFAULT_SITE_TITLES, mergeSiteTitles } from './titles';
 
@@ -134,6 +135,19 @@ function sanitizeSiteTitlesForFirestore(titles: Record<string, string>): Record<
   return out;
 }
 
+function sanitizeAnnouncementHistoryForFirestore(items?: AnnouncementItem[]): AnnouncementItem[] {
+  return normalizeAnnouncementHistory(items)
+    .slice(0, 50)
+    .map((item, idx) => ({
+      id: toValidDocId(item.id, `ann_${idx + 1}`),
+      content: clampStr(item.content, 2000).trim() || FALLBACK_ANNOUNCEMENT,
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) && item.createdAt >= 0
+          ? Math.floor(item.createdAt)
+          : Date.now(),
+    }));
+}
+
 function sanitizeCommentsForFirestore(comments: CommentItem[]): CommentItem[] {
   return (Array.isArray(comments) ? comments : []).slice(0, 100).map((c, idx) => ({
     id: toValidDocId(c.id, `cmt_${idx}`),
@@ -201,6 +215,10 @@ function mapDocToCharacter(data: Record<string, unknown>, docId: string): Charac
     name: String(data.name || ''),
     tags: Array.isArray(data.tags) ? data.tags.filter((t): t is string => typeof t === 'string') : [],
     description: typeof data.description === 'string' ? data.description : undefined,
+    adminNote:
+      typeof data.adminNote === 'string' && data.adminNote.trim()
+        ? data.adminNote.trim()
+        : undefined,
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
     googleAiUrl: typeof data.googleAiUrl === 'string' ? data.googleAiUrl : undefined,
     storyUrl: typeof data.storyUrl === 'string' ? data.storyUrl : undefined,
@@ -276,6 +294,7 @@ export async function pullAquariumFromFirestore(
   let maxUpdatedAt = 0;
 
   let announcement = FALLBACK_ANNOUNCEMENT;
+  let announcementHistory: AnnouncementItem[] = [];
   let defaultTags: string[] = ['fantasy', 'hiện đại', 'GL', 'Âu cổ'];
   let connectLinks: ConnectLinks = { facebook: '', discord: '', forms: '', ngl: '' };
   let partners: PartnerProfile[] = DEFAULT_PARTNERS;
@@ -290,6 +309,9 @@ export async function pullAquariumFromFirestore(
       const d = cfgSnap.data() as Record<string, unknown>;
       if (typeof d.announcement === 'string' && d.announcement.trim()) {
         announcement = d.announcement;
+      }
+      if ('announcementHistory' in d) {
+        announcementHistory = normalizeAnnouncementHistory(d.announcementHistory);
       }
       if (Array.isArray(d.defaultTags)) {
         defaultTags = d.defaultTags.filter((t): t is string => typeof t === 'string');
@@ -429,29 +451,41 @@ export async function pullAquariumFromFirestore(
       submittedIdeas,
       siteTitles,
       announcement,
+      announcementHistory,
     },
   };
 }
 
 export function subscribeAquariumRealtime(
-  currentUser: User,
+  _currentUser: User | null,
   isAdminAuth: boolean,
   onPatch: (patch: Partial<AquariumSyncPayload>, updatedAt: number) => void
 ): () => void {
   const unsubs: Array<() => void> = [];
+  let hasConfirmedConfigDoc = false;
+  let lastConfigUpdatedAt = 0;
 
   unsubs.push(
     onSnapshot(
       doc(db, 'aquariumConfig', 'main'),
       (snap) => {
-        if (!snap.exists()) return;
+        if (!snap.exists()) {
+          hasConfirmedConfigDoc = false;
+          return;
+        }
+        hasConfirmedConfigDoc = true;
         const d = snap.data() as Record<string, unknown>;
+        const ts = timestampToMillis(d.updatedAt);
+        lastConfigUpdatedAt = ts;
         onPatch(
           {
             announcement:
               typeof d.announcement === 'string' && d.announcement.trim()
                 ? d.announcement
                 : FALLBACK_ANNOUNCEMENT,
+            ...('announcementHistory' in d
+              ? { announcementHistory: normalizeAnnouncementHistory(d.announcementHistory) }
+              : {}),
             defaultTags: Array.isArray(d.defaultTags)
               ? d.defaultTags.filter((t): t is string => typeof t === 'string')
               : [],
@@ -465,7 +499,7 @@ export function subscribeAquariumRealtime(
                 ? mergeSiteTitles(d.siteTitles as Record<string, string>)
                 : DEFAULT_SITE_TITLES,
           },
-          timestampToMillis(d.updatedAt)
+          ts
         );
       },
       (error) => {
@@ -480,9 +514,8 @@ export function subscribeAquariumRealtime(
       (snap) => {
         if (!snap.exists()) return;
         const d = snap.data() as Record<string, unknown>;
-        const songs = Array.isArray(d.songs) && d.songs.length > 0
-          ? hydrateDefaultPreviews(d.songs as PlaylistItem[])
-          : createDefaultWebMusic();
+        if (!Array.isArray(d.songs) || d.songs.length === 0) return;
+        const songs = hydrateDefaultPreviews(d.songs as PlaylistItem[]);
         onPatch({ webMusic: songs }, timestampToMillis(d.updatedAt));
       },
       (error) => {
@@ -498,6 +531,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       charQuery,
       (snap) => {
+        if (snap.empty && !hasConfirmedConfigDoc) return;
         const items: Character[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -506,7 +540,10 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToCharacter(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        onPatch({ characters: items }, ts || Date.now());
+        const resolvedTs = ts || lastConfigUpdatedAt;
+        if (resolvedTs > 0) {
+          onPatch({ characters: items }, resolvedTs);
+        }
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'characters');
@@ -521,6 +558,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       rpQuery,
       (snap) => {
+        if (snap.empty && !hasConfirmedConfigDoc) return;
         const items: RoleplayScenario[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -529,7 +567,10 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToScenario(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        onPatch({ roleplayScenarios: items }, ts || Date.now());
+        const resolvedTs = ts || lastConfigUpdatedAt;
+        if (resolvedTs > 0) {
+          onPatch({ roleplayScenarios: items }, resolvedTs);
+        }
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'roleplayScenarios');
@@ -544,6 +585,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       noteQuery,
       (snap) => {
+        if (snap.empty && !hasConfirmedConfigDoc) return;
         const items: CharacterNote[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -552,7 +594,10 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToNote(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        onPatch({ characterNotes: items }, ts || Date.now());
+        const resolvedTs = ts || lastConfigUpdatedAt;
+        if (resolvedTs > 0) {
+          onPatch({ characterNotes: items }, resolvedTs);
+        }
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'characterNotes');
@@ -567,6 +612,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       artQuery,
       (snap) => {
+        if (snap.empty && !hasConfirmedConfigDoc) return;
         const items: Artwork[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -575,7 +621,10 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToArtwork(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        onPatch({ artworks: items }, ts || Date.now());
+        const resolvedTs = ts || lastConfigUpdatedAt;
+        if (resolvedTs > 0) {
+          onPatch({ artworks: items }, resolvedTs);
+        }
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'artworks');
@@ -590,6 +639,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       ideaQuery,
       (snap) => {
+        if (snap.empty && !hasConfirmedConfigDoc) return;
         const items: IdeaSubmission[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -598,7 +648,10 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToIdea(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        onPatch({ submittedIdeas: items }, ts || Date.now());
+        const resolvedTs = ts || lastConfigUpdatedAt;
+        if (resolvedTs > 0) {
+          onPatch({ submittedIdeas: items }, resolvedTs);
+        }
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'submittedIdeas');
@@ -624,6 +677,7 @@ export async function pushAquariumToFirestore(
     const cfgExisting = await getDoc(cfgRef);
     const mutableCfg = stripUndefined({
       announcement: clampStr(payload.announcement, 2000).trim() || FALLBACK_ANNOUNCEMENT,
+      announcementHistory: sanitizeAnnouncementHistoryForFirestore(payload.announcementHistory),
       defaultTags: (payload.defaultTags || [])
         .filter((t): t is string => typeof t === 'string')
         .slice(0, 40)
@@ -673,6 +727,7 @@ export async function pushAquariumToFirestore(
         name: clampStr(c.name, 120) || 'Nhân vật',
         tags: (c.tags || []).slice(0, 20).map((t) => clampStr(t, 100)),
         description: c.description !== undefined ? clampStr(c.description, 2000) : undefined,
+        adminNote: c.adminNote !== undefined ? clampStr(c.adminNote, 300) : undefined,
         imageUrl: c.imageUrl !== undefined ? clampStr(c.imageUrl, 600000) : undefined,
         googleAiUrl: c.googleAiUrl !== undefined ? clampStr(c.googleAiUrl, 1000) : undefined,
         storyUrl: c.storyUrl !== undefined ? clampStr(c.storyUrl, 1000) : undefined,
@@ -926,6 +981,44 @@ export async function commentCharacterInFirestore(
   try {
     await updateDoc(doc(db, 'characters', docId), {
       comments: updatedComments,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateCharacterAdminNoteInFirestore(
+  charId: string,
+  adminNote: string
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  const docId = toValidDocId(charId, 'char');
+  const path = `characters/${docId}`;
+  try {
+    await updateDoc(doc(db, 'characters', docId), {
+      adminNote: clampStr(adminNote.trim(), 300),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateCharacterCopyInFirestore(
+  charId: string,
+  description: string,
+  adminNote: string
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  const docId = toValidDocId(charId, 'char');
+  const path = `characters/${docId}`;
+  try {
+    await updateDoc(doc(db, 'characters', docId), {
+      description: clampStr(description.trim(), 2000),
+      adminNote: clampStr(adminNote.trim(), 300),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

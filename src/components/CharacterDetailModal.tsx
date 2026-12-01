@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Heart, Star, ExternalLink, BookOpen, Music, Send, MessageCircle } from 'lucide-react';
+import { X, Heart, Star, ExternalLink, BookOpen, Music, Send, MessageCircle, NotebookPen } from 'lucide-react';
 import { Character, ThemeMode } from '../types';
 
 interface CharacterDetailModalProps {
@@ -80,15 +80,21 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
         <div className="p-5 sm:p-6 bg-striped-stars space-y-5 max-h-[75vh] overflow-y-auto">
           {/* NAME & QUICK REACTIONS (Lineless cream cushion) */}
           <div className="text-center p-4 rounded-[24px] bg-[#FFFDF9]/95 lineless-card">
+            {character.description && (
+              <p className="text-[11px] font-body font-semibold text-[#1D4E89] mb-1 leading-relaxed whitespace-pre-wrap">
+                {character.description}
+              </p>
+            )}
             <h2
               id="char-detail-title"
-              className="font-display font-bold text-3xl sm:text-4xl text-[#5C3A2E] tracking-tight"
+              className="font-robin-vera font-normal text-2xl sm:text-3xl text-[#1E3554] tracking-[0.01em]"
             >
               {character.name}
             </h2>
-            {character.description && (
-              <p className="text-xs font-handwriting font-semibold text-[#7A4B3A] mt-1">
-                {character.description}
+            {character.adminNote && (
+              <p className="inline-flex items-center justify-center gap-1 text-[11px] font-body font-semibold text-[#2B5A94] mt-1.5 whitespace-pre-wrap">
+                <NotebookPen className="w-3 h-3 shrink-0" />
+                <span>{character.adminNote}</span>
               </p>
             )}
             <div className="flex items-center justify-center gap-2.5 mt-3">

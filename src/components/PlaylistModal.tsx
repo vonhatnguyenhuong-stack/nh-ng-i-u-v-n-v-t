@@ -270,6 +270,7 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if ((e.key === 'Enter' || e.key === ' ') && realIndex !== -1) {
                       e.preventDefault();
                       onSelectSong(realIndex);

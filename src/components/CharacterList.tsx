@@ -11,6 +11,7 @@ import {
   X,
   ExternalLink,
   BookOpen,
+  NotebookPen,
 } from 'lucide-react';
 import { Character, SiteTitles, ThemeMode } from '../types';
 import { DEFAULT_SITE_TITLES } from '../utils/titles';
@@ -26,6 +27,8 @@ interface CharacterListProps {
   onSelectCharacter: (char: Character) => void;
   onToggleFavorite: (id: string, e: React.MouseEvent) => void;
   onLikeCharacter?: (charId: string) => void;
+  onUpdateAdminNote?: (charId: string, adminNote: string) => void;
+  onUpdateCharacterCopy?: (charId: string, description: string, adminNote: string) => void;
   onOpenAddChar: () => void;
   onDeleteChar?: (id: string, e: React.MouseEvent) => void;
   onUpdateDefaultTags?: (newTags: string[]) => void;
@@ -51,6 +54,8 @@ export const CharacterList: React.FC<CharacterListProps> = ({
   onSelectCharacter,
   onToggleFavorite,
   onLikeCharacter,
+  onUpdateAdminNote,
+  onUpdateCharacterCopy,
   onOpenAddChar,
   onDeleteChar,
   onUpdateDefaultTags,
@@ -60,12 +65,16 @@ export const CharacterList: React.FC<CharacterListProps> = ({
   onUpdateTitle,
 }) => {
   const canEdit = Boolean(isAdminLoggedIn && isEditMode && onUpdateTitle);
+  const canAdminEditCopy = Boolean(isAdminLoggedIn && (onUpdateCharacterCopy || onUpdateAdminNote));
   const [filter, setFilter] = useState<'all' | 'favorites'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [isEditingTags, setIsEditingTags] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
   const [poppingLikeId, setPoppingLikeId] = useState<string | null>(null);
+  const [editingNoteCharId, setEditingNoteCharId] = useState<string | null>(null);
+  const [descDraft, setDescDraft] = useState('');
+  const [noteDraft, setNoteDraft] = useState('');
 
   const handleCardLike = (e: React.MouseEvent, charId: string) => {
     e.stopPropagation();
@@ -75,6 +84,26 @@ export const CharacterList: React.FC<CharacterListProps> = ({
     window.setTimeout(() => {
       setPoppingLikeId((prev) => (prev === charId ? null : prev));
     }, 360);
+  };
+
+  const handleOpenNoteEditor = (e: React.MouseEvent, char: Character) => {
+    e.stopPropagation();
+    setEditingNoteCharId(char.id);
+    setDescDraft(char.description || '');
+    setNoteDraft(char.adminNote || '');
+  };
+
+  const handleSaveAdminNote = (e: React.FormEvent, charId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (onUpdateCharacterCopy) {
+      onUpdateCharacterCopy(charId, descDraft, noteDraft);
+    } else if (onUpdateAdminNote) {
+      onUpdateAdminNote(charId, noteDraft);
+    }
+    setEditingNoteCharId(null);
+    setDescDraft('');
+    setNoteDraft('');
   };
 
   const displayedCharacters = useMemo(() => {
@@ -276,12 +305,12 @@ export const CharacterList: React.FC<CharacterListProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm kiếm tên nhân vật, mô tả ngắn hoặc tag..."
-            className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs sm:text-sm font-body text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)] focus:ring-2 focus:ring-[#8ECAE6]"
+            className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs sm:text-sm font-body text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)] focus:ring-2 focus:ring-[#8ECAE6] select-text"
           />
         </div>
       </div>
 
-      {/* Character Grid / Empty State (Streamlined 5 fields, NO avatar) */}
+      {/* Character Grid using Cloud Swirl + Blue-White Ombre Polka Dot Frame */}
       {displayedCharacters.length === 0 ? (
         <div className="text-center py-10 px-5 rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-2">
           <Sparkles className="w-7 h-7 mx-auto text-[#FF9EC7]" />
@@ -306,7 +335,7 @@ export const CharacterList: React.FC<CharacterListProps> = ({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {displayedCharacters.map((char, idx) => {
             const isFav = favoriteIds.includes(char.id);
             const isLiked = likedCharacterIds.includes(char.id);
@@ -319,6 +348,7 @@ export const CharacterList: React.FC<CharacterListProps> = ({
               ? char.story.trim()
               : null;
             const ggAiLink = isValidHttpUrl(char.googleAiUrl) ? char.googleAiUrl!.trim() : null;
+            const isEditingThisNote = editingNoteCharId === char.id;
 
             return (
               <div
@@ -328,157 +358,279 @@ export const CharacterList: React.FC<CharacterListProps> = ({
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     onSelectCharacter(char);
                   }
                 }}
-                className="group relative cottage-lace-card p-2.5 sm:p-3 transition-transform duration-200 cursor-pointer flex flex-col justify-between gap-2 sm:hover:-translate-y-1 active:scale-[0.985] min-w-0"
+                className="group relative w-full aspect-[913/652] cottage-doily-frame transition-transform duration-200 cursor-pointer sm:hover:-translate-y-1 active:scale-[0.988] min-w-0"
               >
-                <div className="space-y-2 min-w-0">
-                  {/* 1. Tên nhân vật + Sao yêu thích */}
-                  <div className="flex items-start justify-between gap-2 min-w-0">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <h3 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#43302B] group-hover:text-[#2D6BC4] transition-colors break-words [overflow-wrap:anywhere] leading-snug">
+                {/* Exact Cloud Swirl + Blue-White Ombre Polka Dot Frame */}
+                <img
+                  src="/assets/aistudio/char-cloud-frame.png"
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
+                />
+
+                {/* Interior Content Safely Inset Inside Cloud Swirls & Ombre Dot Canvas */}
+                <div className="absolute top-[18%] bottom-[18.5%] left-[12.5%] right-[12%] flex flex-col justify-between min-w-0 overflow-hidden">
+                  {/* Top Header Block: Tiny Description ABOVE Character Name + Star */}
+                  <div className="flex items-start justify-between gap-1.5 min-w-0">
+                    <div className="min-w-0 flex-1 pr-1">
+                      {char.description && (
+                        <p
+                          data-testid={`character-card-desc-${char.id}`}
+                          className="text-[9.5px] sm:text-[10.5px] font-body font-semibold text-[#16457C] [text-shadow:0_1px_1px_rgba(255,255,255,0.85)] leading-[1.28] whitespace-pre-wrap line-clamp-2 break-words [overflow-wrap:anywhere] mb-0.5"
+                          title={char.description}
+                        >
+                          {char.description}
+                        </p>
+                      )}
+                      <h3
+                        data-testid={`character-card-name-${char.id}`}
+                        className="font-robin-vera font-normal text-[19px] sm:text-[23px] tracking-[0.01em] text-[#152D4F] [text-shadow:0_1px_2px_rgba(255,255,255,0.92)] group-hover:text-[#1D5CA8] transition-colors truncate leading-[1.18] py-0.5"
+                        title={char.name}
+                      >
                         {char.name}
                       </h3>
-
-                      {/* 2. Tags */}
-                      {char.tags && char.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {char.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className={`px-1.5 py-0.5 rounded-lg text-[10px] font-display font-bold text-[#5C3A2E] ${cardTint}`}
-                            >
-                              #{tag.replace(/^#/, '')}
-                            </span>
-                          ))}
-                        </div>
-                      )}
                     </div>
 
                     <button
                       type="button"
                       onClick={(e) => onToggleFavorite(char.id, e)}
                       aria-label="Yêu thích"
-                      className={`min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center justify-center ${
+                      className={`min-w-[28px] min-h-[28px] p-1 rounded-full transition-colors cursor-pointer shrink-0 flex items-center justify-center ${
                         isFav
-                          ? 'bg-[#FFE885] text-[#5C3A2E] shadow-xs'
-                          : 'hover:bg-[#E8F5FC] text-[#7A4B3A]'
+                          ? 'bg-[#FFE885]/95 text-[#5C3A2E] shadow-xs'
+                          : 'bg-[#FFFDF9]/85 hover:bg-[#FFF2B2] text-[#5C3A2E] shadow-[0_1px_3px_rgba(30,70,130,0.12)]'
                       }`}
                     >
                       <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-[#FF9E00] text-[#FF9E00]' : ''}`} />
                     </button>
                   </div>
 
-                  {/* 3. Mô tả ngắn */}
-                  {char.description && (
-                    <p className="text-xs font-body font-semibold text-[#5C3A2E]/90 leading-snug break-words [overflow-wrap:anywhere] line-clamp-2">
-                      {char.description}
-                    </p>
-                  )}
-
-                  {/* 4 & 5. Nút mở Link GG AI & Link gắn cốt truyện */}
-                  <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                    {ggAiLink ? (
-                      <a
-                        href={ggAiLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#3E4C63] text-[10.5px] font-display font-bold flex items-center justify-center gap-1 lineless-btn transition-colors whitespace-nowrap"
-                      >
-                        <ExternalLink className="w-3 h-3 shrink-0" />
-                        <span>Link GG AI</span>
-                      </a>
-                    ) : (
-                      <span className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-[#F0F7FF] text-[#6E829B]/75 text-[10.5px] font-display font-semibold flex items-center justify-center text-center">
-                        Chưa gắn GG AI
-                      </span>
+                  {/* Middle Section: Compact Tags + GG AI / Story Buttons */}
+                  <div className="space-y-1 sm:space-y-1.5 min-w-0">
+                    {char.tags && char.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 max-h-[20px] overflow-hidden">
+                        {char.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className={`px-1.5 py-0.5 rounded-md text-[8.5px] sm:text-[9.5px] font-display font-bold text-[#2B3E57] ${cardTint}/90 shadow-[0_1px_2px_rgba(30,70,130,0.08)]`}
+                          >
+                            #{tag.replace(/^#/, '')}
+                          </span>
+                        ))}
+                      </div>
                     )}
 
-                    {storyLink ? (
-                      <a
-                        href={storyLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-[#BEEAD8] hover:bg-[#9FE0C6] text-[#364F45] text-[10.5px] font-display font-bold flex items-center justify-center gap-1 lineless-btn transition-colors whitespace-nowrap"
-                      >
-                        <BookOpen className="w-3 h-3 shrink-0" />
-                        <span>Đọc cốt truyện</span>
-                      </a>
-                    ) : char.story && char.story.trim() && char.story.trim() !== char.description?.trim() ? (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {ggAiLink ? (
+                        <a
+                          href={ggAiLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#E3F0FF]/95 hover:bg-[#CFE4FF] text-[#1C4273] border border-white/80 text-[9.5px] sm:text-[10.5px] font-display font-bold flex items-center justify-center gap-1 transition-colors whitespace-nowrap shadow-[0_1px_3px_rgba(45,107,196,0.15)]"
+                        >
+                          <ExternalLink className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                          <span>Link GG AI</span>
+                        </a>
+                      ) : (
+                        <span className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#FFFDF9]/85 text-[#587091] border border-white/70 text-[9.5px] sm:text-[10.5px] font-display font-semibold flex items-center justify-center text-center whitespace-nowrap">
+                          Chưa gắn GG AI
+                        </span>
+                      )}
+
+                      {storyLink ? (
+                        <a
+                          href={storyLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#D2F5E5]/95 hover:bg-[#B8EED6] text-[#1D523E] border border-white/80 text-[9.5px] sm:text-[10.5px] font-display font-bold flex items-center justify-center gap-1 transition-colors whitespace-nowrap shadow-[0_1px_3px_rgba(46,125,95,0.13)]"
+                        >
+                          <BookOpen className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                          <span>Đọc cốt truyện</span>
+                        </a>
+                      ) : char.story && char.story.trim() && char.story.trim() !== char.description?.trim() ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectCharacter(char);
+                          }}
+                          className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#D2F5E5]/95 hover:bg-[#B8EED6] text-[#1D523E] border border-white/80 text-[9.5px] sm:text-[10.5px] font-display font-bold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shadow-[0_1px_3px_rgba(46,125,95,0.13)]"
+                        >
+                          <BookOpen className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                          <span>Đọc cốt truyện</span>
+                        </button>
+                      ) : (
+                        <span className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#FFFDF9]/85 text-[#587091] border border-white/70 text-[9.5px] sm:text-[10.5px] font-display font-semibold flex items-center justify-center text-center whitespace-nowrap">
+                          Chưa gắn cốt truyện
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Bottom Footer: Blue Heart + Message Only (No Chủ trạm Prefix) + Admin Edit Controls */}
+                  <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-dashed border-[#8FBCE6]/75 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectCharacter(char);
+                        data-testid={`character-card-like-btn-${char.id}`}
+                        onClick={(e) => handleCardLike(e, char.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.stopPropagation();
+                          }
                         }}
-                        className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-[#BEEAD8] hover:bg-[#9FE0C6] text-[#364F45] text-[10.5px] font-display font-bold flex items-center justify-center gap-1 lineless-btn cursor-pointer whitespace-nowrap"
+                        aria-pressed={isLiked}
+                        aria-label={
+                          isLiked
+                            ? `Bỏ tim cho ${char.name} (${likesCount} tim)`
+                            : `Thả tim cho ${char.name} (${likesCount} tim)`
+                        }
+                        className={`inline-flex items-center gap-1 min-h-[24px] sm:min-h-[26px] px-2 py-0.5 rounded-full tabular-nums font-display font-extrabold text-[10px] sm:text-[11px] cursor-pointer active:scale-90 transition-all shrink-0 ${
+                          isLiked
+                            ? 'bg-[#CFE7FF] text-[#1D5499] shadow-[0_1px_4px_rgba(45,107,196,0.22)]'
+                            : 'bg-[#FFFDF9]/95 hover:bg-[#E3F1FF] text-[#39679E] shadow-[0_1px_3px_rgba(74,128,184,0.16)]'
+                        }`}
                       >
-                        <BookOpen className="w-3 h-3 shrink-0" />
-                        <span>Đọc cốt truyện</span>
+                        <Heart
+                          className={`w-3 h-3 shrink-0 transition-transform ${
+                            isLiked
+                              ? 'fill-[#3D86E0] text-[#235CAE]'
+                              : 'text-[#5A97DF] fill-transparent'
+                          } ${isPoppingLike ? 'animate-heart-pop' : ''}`}
+                        />
+                        <span>{likesCount}</span>
                       </button>
-                    ) : (
-                      <span className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-[#F0F7FF] text-[#6E829B]/75 text-[10.5px] font-display font-semibold flex items-center justify-center text-center">
-                        Chưa gắn cốt truyện
+
+                      {/* Message only — no "Chủ trạm:" label */}
+                      {char.adminNote && (
+                        <span
+                          data-testid={`character-card-admin-note-${char.id}`}
+                          title={char.adminNote}
+                          className="inline-flex items-center gap-1 text-[9.5px] sm:text-[10px] font-body font-semibold text-[#1D4E89] leading-[1.28] min-w-0"
+                        >
+                          <NotebookPen className="w-2.5 h-2.5 shrink-0 text-[#2E72C6]" />
+                          <span className="whitespace-pre-wrap line-clamp-2 break-words [overflow-wrap:anywhere]">
+                            {char.adminNote}
+                          </span>
+                        </span>
+                      )}
+
+                      {canAdminEditCopy && (
+                        <button
+                          type="button"
+                          data-testid={`character-card-note-btn-${char.id}`}
+                          onClick={(e) => handleOpenNoteEditor(e, char)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.stopPropagation();
+                            }
+                          }}
+                          title="Chỉnh sửa mô tả nhỏ và lời nhắn"
+                          aria-label="Chỉnh sửa mô tả nhỏ và lời nhắn"
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#E3F1FF] hover:bg-[#CFE7FF] text-[#1D5499] text-[9.5px] font-display font-bold cursor-pointer shrink-0 transition-colors"
+                        >
+                          <NotebookPen className="w-2.5 h-2.5" />
+                          <span>{char.adminNote || char.description ? 'Sửa' : 'Lời nhắn'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isAdminLoggedIn && onDeleteChar && (
+                        <button
+                          type="button"
+                          onClick={(e) => onDeleteChar(char.id, e)}
+                          className="p-1 rounded-lg bg-[#FFD6E7]/90 text-[#5C3A2E] hover:bg-[#FF9EC7] transition-colors cursor-pointer"
+                          title="Xóa nhân vật"
+                          aria-label="Xóa nhân vật"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                      <span className="font-display font-bold text-[9.5px] sm:text-[10.5px] text-[#1D4E89] group-hover:translate-x-0.5 transition-transform whitespace-nowrap">
+                        <span className="hidden sm:inline">Xem thêm</span>
+                        <span className="sm:hidden">Xem</span> →
                       </span>
-                    )}
+                    </div>
                   </div>
                 </div>
 
-                {/* Compact Blue Footer Bar with Direct Blue Heart Toggle */}
-                <div className="flex items-center justify-between pt-2 border-t border-dashed border-[#CBE3F8] text-xs font-body bg-[#F3F9FF]/90 -mx-1 px-2 py-1.5 rounded-xl">
-                  <button
-                    type="button"
-                    data-testid={`character-card-like-btn-${char.id}`}
-                    onClick={(e) => handleCardLike(e, char.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.stopPropagation();
-                      }
-                    }}
-                    aria-pressed={isLiked}
-                    aria-label={
-                      isLiked
-                        ? `Bỏ tim cho ${char.name} (${likesCount} tim)`
-                        : `Thả tim cho ${char.name} (${likesCount} tim)`
-                    }
-                    className={`inline-flex items-center gap-1.5 min-h-[28px] px-2.5 py-0.5 rounded-full tabular-nums font-display font-extrabold text-[11px] cursor-pointer active:scale-90 transition-all ${
-                      isLiked
-                        ? 'bg-[#CFE7FF] text-[#1D5499] shadow-[0_2px_6px_rgba(45,107,196,0.22)]'
-                        : 'bg-[#FFFDF9] hover:bg-[#E3F1FF] text-[#39679E] shadow-[0_1px_4px_rgba(74,128,184,0.12)]'
-                    }`}
+                {/* Inline Compact Admin Editor Overlay (Mô tả nhỏ + Lời nhắn) */}
+                {isAdminLoggedIn && isEditingThisNote && (
+                  <form
+                    onSubmit={(e) => handleSaveAdminNote(e, char.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    className="absolute inset-x-[12.5%] bottom-[16%] z-20 p-2.5 rounded-xl bg-[#FFFDF9]/98 shadow-[0_8px_20px_rgba(33,92,168,0.24)] border border-[#9EC8F2] space-y-1.5 select-text"
                   >
-                    <Heart
-                      className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                        isLiked
-                          ? 'fill-[#3D86E0] text-[#235CAE]'
-                          : 'text-[#5A97DF] fill-transparent'
-                      } ${isPoppingLike ? 'animate-heart-pop' : ''}`}
-                    />
-                    <span>{likesCount}</span>
-                  </button>
-
-                  <div className="flex items-center gap-1.5">
-                    {isAdminLoggedIn && onDeleteChar && (
-                      <button
-                        type="button"
-                        onClick={(e) => onDeleteChar(char.id, e)}
-                        className="p-1.5 rounded-xl bg-[#FFD6E7] text-[#5C3A2E] hover:bg-[#FF9EC7] transition-colors cursor-pointer"
-                        title="Xóa nhân vật"
-                        aria-label="Xóa nhân vật"
+                    <div>
+                      <label
+                        htmlFor={`admin-desc-input-${char.id}`}
+                        className="block text-[9px] font-display font-bold text-[#1D5499] mb-0.5"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <span className="font-display font-bold text-[11px] text-[#2F5B90] group-hover:translate-x-0.5 transition-transform">
-                      Xem thêm →
-                    </span>
-                  </div>
-                </div>
+                        Mô tả nhỏ (đặt trên tên nhân vật):
+                      </label>
+                      <input
+                        id={`admin-desc-input-${char.id}`}
+                        data-testid={`character-card-desc-input-${char.id}`}
+                        type="text"
+                        value={descDraft}
+                        onChange={(e) => setDescDraft(e.target.value)}
+                        placeholder="Nhập mô tả bình thường..."
+                        maxLength={300}
+                        className="w-full px-2 py-1 rounded-lg bg-[#EEF6FF] text-[10px] font-body text-[#1D3557] outline-none focus:ring-1 focus:ring-[#5A97DF] select-text"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`admin-note-input-${char.id}`}
+                        className="block text-[9px] font-display font-bold text-[#1D5499] mb-0.5"
+                      >
+                        Lời nhắn (chỉ hiện lời nhắn, để trống để xóa):
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          id={`admin-note-input-${char.id}`}
+                          data-testid={`character-card-note-input-${char.id}`}
+                          type="text"
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          placeholder="Nhập lời nhắn bình thường..."
+                          maxLength={300}
+                          autoFocus
+                          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#EEF6FF] text-[10px] font-body text-[#1D3557] outline-none focus:ring-1 focus:ring-[#5A97DF] select-text"
+                        />
+                        <button
+                          type="submit"
+                          data-testid={`character-card-note-save-${char.id}`}
+                          className="px-2 py-1 rounded-lg bg-[#8ECAE6] hover:bg-[#70BCE0] text-[#1D3557] text-[10px] font-display font-bold cursor-pointer shrink-0"
+                        >
+                          Lưu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingNoteCharId(null);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] text-[10px] font-display font-bold cursor-pointer shrink-0"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
               </div>
             );
           })}
@@ -487,3 +639,4 @@ export const CharacterList: React.FC<CharacterListProps> = ({
     </section>
   );
 };
+

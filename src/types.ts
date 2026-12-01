@@ -19,6 +19,7 @@ export interface Character {
   name: string;
   tags: string[];
   description?: string;
+  adminNote?: string;
   imageUrl?: string;
   googleAiUrl?: string;
   storyUrl?: string;
@@ -166,6 +167,12 @@ export interface SiteTitles {
   fullGalleryMainSubtitle: string;
 }
 
+export interface AnnouncementItem {
+  id: string;
+  content: string;
+  createdAt: number;
+}
+
 export interface AquariumSyncPayload {
   characters: Character[];
   defaultTags: string[];
@@ -178,6 +185,7 @@ export interface AquariumSyncPayload {
   submittedIdeas: IdeaSubmission[];
   siteTitles: SiteTitles;
   announcement: string;
+  announcementHistory?: AnnouncementItem[];
 }
 
 export interface AquariumSyncSnapshot {

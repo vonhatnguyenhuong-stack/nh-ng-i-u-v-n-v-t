@@ -1,6 +1,6 @@
 import { AquariumSyncPayload, AquariumSyncSnapshot, IdeaSubmission, PlaylistItem } from '../types';
 import { mergeSiteTitles } from './titles';
-import { ADMIN_DEFAULT_PASSWORD, normalizePartnersList } from './logic';
+import { ADMIN_DEFAULT_PASSWORD, normalizeAnnouncementHistory, normalizePartnersList } from './logic';
 import { createDefaultWebMusic, hydrateDefaultPreviews } from './defaultPlaylist';
 
 export const SYNC_ENDPOINT_STORAGE_KEY = 'fb_cloud_sync_endpoint';
@@ -134,6 +134,7 @@ export function sanitizeSyncPayload(raw: unknown): AquariumSyncPayload | null {
       typeof obj.announcement === 'string' && obj.announcement.trim().length > 0
         ? obj.announcement
         : 'Chào mừng bạn đến với cửa tiệm cá cảnh của em Seally 🐚 Khám phá các tệp pastel bên dưới nhé!',
+    announcementHistory: normalizeAnnouncementHistory(obj.announcementHistory),
   };
 }
 
@@ -201,7 +202,8 @@ export async function pullCloudSnapshot(
 export async function pushCloudSnapshot(
   payload: AquariumSyncPayload,
   adminPasscode: string = ADMIN_DEFAULT_PASSWORD,
-  customEndpoint?: string
+  customEndpoint?: string,
+  options?: { keepalive?: boolean }
 ): Promise<{ ok: boolean; offline?: boolean; snapshot?: AquariumSyncSnapshot; error?: string }> {
   const endpoint = (customEndpoint || getConfiguredSyncEndpoint()).trim() || DEFAULT_SYNC_ENDPOINT;
   if (!isBrowserOnline()) {
@@ -215,13 +217,16 @@ export async function pushCloudSnapshot(
   };
 
   try {
+    const bodyText = JSON.stringify(snapshot);
+    const useKeepalive = Boolean(options?.keepalive && bodyText.length < 60000);
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-admin-code': adminPasscode,
       },
-      body: JSON.stringify(snapshot),
+      body: bodyText,
+      ...(useKeepalive ? { keepalive: true } : {}),
     });
 
     if (!res.ok) {
@@ -239,6 +244,45 @@ export async function pushCloudSnapshot(
       error: err instanceof Error ? err.message : 'Offline',
     };
   }
+}
+
+export function subscribeCloudSyncStream(
+  onSnapshot: (snapshot: AquariumSyncSnapshot) => void
+): () => void {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
+    return () => {};
+  }
+  const es = new EventSource('/api/sync/stream');
+  const handleEvent = (rawEvent: Event) => {
+    const msg = rawEvent as MessageEvent<string>;
+    if (!msg.data) return;
+    try {
+      const parsed = JSON.parse(msg.data) as {
+        updatedAt?: number;
+        updatedBy?: string;
+        snapshot?: AquariumSyncSnapshot | null;
+      };
+      const candidate = parsed?.snapshot;
+      if (!candidate || typeof candidate !== 'object') return;
+      const sanitized = sanitizeSyncPayload(candidate.data);
+      if (!sanitized) return;
+      onSnapshot({
+        version: typeof candidate.version === 'number' ? candidate.version : 1,
+        updatedAt: typeof candidate.updatedAt === 'number' ? candidate.updatedAt : Date.now(),
+        updatedBy: typeof candidate.updatedBy === 'string' ? candidate.updatedBy : 'cloud',
+        data: sanitized,
+      });
+    } catch {
+      // ignore malformed SSE payloads
+    }
+  };
+  es.addEventListener('sync', handleEvent);
+  es.addEventListener('connected', handleEvent);
+  return () => {
+    es.removeEventListener('sync', handleEvent);
+    es.removeEventListener('connected', handleEvent);
+    es.close();
+  };
 }
 
 export async function pushGuestEventToCloud(

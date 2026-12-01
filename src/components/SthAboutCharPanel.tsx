@@ -34,14 +34,6 @@ interface SthAboutCharPanelProps {
   onUpdateTitle?: <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => void;
 }
 
-const CANDY_CARD_ACCENTS = [
-  { cardBg: 'bg-[#E8F5FC]', badgeBg: 'bg-[#CFE4FF]', sticker: '🐚' },
-  { cardBg: 'bg-[#FFF5F9]', badgeBg: 'bg-[#FFD6E7]', sticker: '🌸' },
-  { cardBg: 'bg-[#EFFBF5]', badgeBg: 'bg-[#C7F2DF]', sticker: '🍀' },
-  { cardBg: 'bg-[#FFFBEB]', badgeBg: 'bg-[#FFE885]', sticker: '⭐' },
-  { cardBg: 'bg-[#F5EFFF]', badgeBg: 'bg-[#E5D4FF]', sticker: '🎀' },
-];
-
 export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
   characters,
   notes,
@@ -521,41 +513,50 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-              {displayedCharCards.map((card, idx) => {
-                const palette = CANDY_CARD_ACCENTS[idx % CANDY_CARD_ACCENTS.length];
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+              {displayedCharCards.map((card) => {
                 const isHopping = openingCharKey === card.key;
                 return (
                   <button
                     key={card.key}
                     type="button"
+                    data-testid={`sth-char-card-${card.key}`}
                     onClick={() => handleOpenCharCard(card.key)}
-                    className={`aspect-square w-full min-w-0 min-h-[140px] rounded-[26px] p-3.5 sm:p-4 text-left flex flex-col justify-between transition-transform duration-200 cursor-pointer lineless-card sm:hover:-translate-y-1 active:scale-95 touch-manipulation ${
-                      palette.cardBg
-                    } ${isHopping ? 'animate-folder-hop' : ''}`}
+                    className={`group relative aspect-[556/520] w-full min-w-0 text-left transition-transform duration-200 cursor-pointer cottage-doily-frame sm:hover:-translate-y-1 active:scale-95 touch-manipulation ${
+                      isHopping ? 'animate-folder-hop' : ''
+                    }`}
                   >
-                    {/* Top Row: Sticker + Article Count */}
-                    <div className="flex items-center justify-between gap-1.5 w-full">
-                      <span
-                        className={`w-8 h-8 rounded-2xl ${palette.badgeBg} flex items-center justify-center text-base shrink-0`}
-                      >
-                        {palette.sticker}
-                      </span>
-                      <span className="text-[11px] font-display font-bold text-[#7A4B3A] tabular-nums shrink-0">
-                        {card.notesCount} bài viết
-                      </span>
-                    </div>
+                    {/* Uploaded Pastel Blue Ribbon & Scalloped Lace Frame */}
+                    <img
+                      src="/assets/aistudio/sth-char-frame.png"
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
+                    />
 
-                    {/* Center: Character Name */}
-                    <div className="min-w-0 my-auto py-1">
-                      <h3 className="font-display font-extrabold text-base sm:text-lg text-[#5C3A2E] leading-tight line-clamp-2 break-words [overflow-wrap:anywhere]">
-                        {card.name}
-                      </h3>
-                    </div>
+                    {/* Interior Content Safely Inset Inside the Inner Border */}
+                    <div className="absolute top-[19.5%] bottom-[12%] left-[18%] right-[18%] flex flex-col justify-between items-center text-center p-1 sm:p-2 min-w-0 overflow-hidden">
+                      {/* Top: Article Count */}
+                      <div className="w-full flex items-center justify-center">
+                        <span className="text-[9.5px] sm:text-[11px] font-display font-bold text-[#3D72B4] tabular-nums whitespace-nowrap">
+                          {card.notesCount} bài viết
+                        </span>
+                      </div>
 
-                    {/* Bottom Row: Open Action */}
-                    <div className="w-full flex items-center justify-end pt-2 border-t border-[#5C3A2E]/8 text-[11px] font-display font-bold text-[#367ADF]">
-                      <span>Xem danh sách →</span>
+                      {/* Center: Character Name */}
+                      <div className="min-w-0 w-full my-auto px-0.5">
+                        <h3 className="font-robin-vera font-normal text-[16px] sm:text-[20px] text-[#152D4F] group-hover:text-[#1D5CA8] transition-colors leading-[1.2] line-clamp-2 break-words [overflow-wrap:anywhere]">
+                          {card.name}
+                        </h3>
+                      </div>
+
+                      {/* Bottom: Open Action */}
+                      <div className="w-full pt-1 border-t border-dashed border-[#9EC8F2]/75 text-[9.5px] sm:text-[11px] font-display font-bold text-[#2C62A6] flex items-center justify-center group-hover:translate-x-0.5 transition-transform whitespace-nowrap">
+                        <span className="hidden sm:inline">Xem danh sách →</span>
+                        <span className="sm:hidden">Xem →</span>
+                      </div>
                     </div>
                   </button>
                 );

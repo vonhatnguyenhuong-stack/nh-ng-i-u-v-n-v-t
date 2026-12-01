@@ -21,6 +21,7 @@ export const AddCharacterModal: React.FC<AddCharacterModalProps> = ({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [customTags, setCustomTags] = useState('');
   const [description, setDescription] = useState('');
+  const [adminNote, setAdminNote] = useState('');
   const [googleAiUrl, setGoogleAiUrl] = useState('');
   const [storyUrl, setStoryUrl] = useState('');
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
@@ -49,11 +50,13 @@ export const AddCharacterModal: React.FC<AddCharacterModalProps> = ({
     const cleanStoryUrl = storyUrl.trim();
     const cleanGoogleAiUrl = googleAiUrl.trim();
     const cleanDescription = description.trim();
+    const cleanAdminNote = adminNote.trim().slice(0, 300);
 
     onSave({
       name: name.trim(),
       tags: mergedTags,
       description: cleanDescription || undefined,
+      adminNote: cleanAdminNote || undefined,
       googleAiUrl: cleanGoogleAiUrl || undefined,
       storyUrl: cleanStoryUrl || undefined,
       story: cleanStoryUrl || cleanDescription || '',
@@ -63,6 +66,7 @@ export const AddCharacterModal: React.FC<AddCharacterModalProps> = ({
     setSelectedTags([]);
     setCustomTags('');
     setDescription('');
+    setAdminNote('');
     setGoogleAiUrl('');
     setStoryUrl('');
     setErrorNotice(null);
@@ -101,13 +105,32 @@ export const AddCharacterModal: React.FC<AddCharacterModalProps> = ({
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* 1. Tên nhân vật */}
+            {/* 1. Mô tả nhỏ đặt trên tên nhân vật */}
+            <div>
+              <label
+                htmlFor="char-desc-input"
+                className="block text-xs uppercase tracking-wider font-display font-bold mb-1"
+              >
+                1. Mô tả nhỏ (hiển thị chữ nhỏ trên tên nhân vật)
+              </label>
+              <input
+                id="char-desc-input"
+                type="text"
+                maxLength={300}
+                placeholder="VD: user hoá kiếp sóc bay, chan t điii..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full px-4 py-2 rounded-2xl bg-[#FFFDF9] text-xs font-body outline-none lineless-btn focus:ring-2 focus:ring-[#8ECAE6] select-text"
+              />
+            </div>
+
+            {/* 2. Tên nhân vật */}
             <div>
               <label
                 htmlFor="char-name-input"
                 className="block text-xs uppercase tracking-wider font-display font-bold mb-1"
               >
-                1. Tên nhân vật *
+                2. Tên nhân vật *
               </label>
               <input
                 id="char-name-input"
@@ -121,13 +144,13 @@ export const AddCharacterModal: React.FC<AddCharacterModalProps> = ({
               />
             </div>
 
-            {/* 2. Tags */}
+            {/* 3. Tags */}
             <div>
               <label
                 htmlFor="char-custom-tags-input"
                 className="block text-xs uppercase tracking-wider font-display font-bold mb-1.5"
               >
-                2. Tags
+                3. Tags
               </label>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {defaultTags.map((tag) => {
@@ -155,24 +178,6 @@ export const AddCharacterModal: React.FC<AddCharacterModalProps> = ({
                 value={customTags}
                 onChange={(e) => setCustomTags(e.target.value)}
                 className="w-full px-4 py-2 rounded-2xl bg-[#FFFDF9] text-xs font-body outline-none lineless-btn focus:ring-2 focus:ring-[#FF9EC7]"
-              />
-            </div>
-
-            {/* 3. Mô tả ngắn */}
-            <div>
-              <label
-                htmlFor="char-desc-input"
-                className="block text-xs uppercase tracking-wider font-display font-bold mb-1"
-              >
-                3. Mô tả ngắn
-              </label>
-              <textarea
-                id="char-desc-input"
-                rows={2}
-                placeholder="Một vài dòng giới thiệu ngắn gọn về nhân vật..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs sm:text-sm font-body outline-none lineless-btn focus:ring-2 focus:ring-[#FF9EC7]"
               />
             </div>
 
@@ -211,6 +216,25 @@ export const AddCharacterModal: React.FC<AddCharacterModalProps> = ({
                 value={storyUrl}
                 onChange={(e) => setStoryUrl(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs font-body outline-none lineless-btn focus:ring-2 focus:ring-[#A8E6CF]"
+              />
+            </div>
+
+            {/* 6. Lời nhắn (chỉ hiện lời nhắn, bỏ chữ Chủ trạm) */}
+            <div>
+              <label
+                htmlFor="char-admin-note-input"
+                className="block text-xs uppercase tracking-wider font-display font-bold mb-1"
+              >
+                6. Lời nhắn (tùy chọn — chỉ hiện lời nhắn ở thẻ)
+              </label>
+              <input
+                id="char-admin-note-input"
+                type="text"
+                maxLength={300}
+                placeholder="VD: sâu ciu, hàng bét seo lơ..."
+                value={adminNote}
+                onChange={(e) => setAdminNote(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs font-body outline-none lineless-btn focus:ring-2 focus:ring-[#8ECAE6] select-text"
               />
             </div>
 

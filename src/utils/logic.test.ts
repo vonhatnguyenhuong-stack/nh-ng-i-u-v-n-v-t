@@ -590,5 +590,92 @@ test('splitMostLovedRows splits characters into 3 top-row, 4 bottom-row, and ext
   assert.deepEqual(nine.extra.map((c) => c.id), ['c2', 'c1']);
 });
 
+test('normalizeCharacterAdminNote and updateCharacterAdminNoteInList normalize and clear character admin notes', async () => {
+  const { normalizeCharacterAdminNote, updateCharacterAdminNoteInList } = await import('./logic');
 
+  assert.equal(normalizeCharacterAdminNote('  Nhắn   nhẹ   cho   mọi người  '), 'Nhắn   nhẹ   cho   mọi người');
+  assert.equal(normalizeCharacterAdminNote('   '), '');
+  assert.equal(normalizeCharacterAdminNote('a'.repeat(350)).length, 300);
+
+  const initial = [
+    { id: 'c1', name: 'A', tags: [], story: '', likes: 1, comments: [], createdAt: 1 },
+    { id: 'c2', name: 'B', tags: [], story: '', likes: 2, comments: [], createdAt: 2 },
+  ];
+  const withNote = updateCharacterAdminNoteInList(initial, 'c1', '  Đang cập nhật lore! ');
+  assert.equal(withNote[0].adminNote, 'Đang cập nhật lore!');
+  assert.equal(withNote[1].adminNote, undefined);
+
+  const cleared = updateCharacterAdminNoteInList(withNote, 'c1', '   ');
+  assert.equal(cleared[0].adminNote, undefined);
+});
+
+test('normalizeCharacterDescription and updateCharacterCopyInList preserve normal spaces cleanly', async () => {
+  const { normalizeCharacterDescription, updateCharacterCopyInList } = await import('./logic');
+
+  assert.equal(normalizeCharacterDescription('  user   hoá kiếp  sóc bay '), 'user   hoá kiếp  sóc bay');
+  assert.equal(normalizeCharacterDescription('   '), '');
+
+  const initial = [
+    { id: 'c1', name: 'A', tags: [], story: '', likes: 1, comments: [], createdAt: 1 },
+    { id: 'c2', name: 'B', tags: [], story: '', likes: 2, comments: [], createdAt: 2 },
+  ];
+  const updated = updateCharacterCopyInList(initial, 'c1', '  chan t điii ', '  sâu   ciu ');
+  assert.equal(updated[0].description, 'chan t điii');
+  assert.equal(updated[0].adminNote, 'sâu   ciu');
+  assert.equal(updated[1].description, undefined);
+  assert.equal(updated[1].adminNote, undefined);
+
+  const cleared = updateCharacterCopyInList(updated, 'c1', '', '  ');
+  assert.equal(cleared[0].description, undefined);
+  assert.equal(cleared[0].adminNote, undefined);
+});
+
+test('normalizeAnnouncementHistory, addSavedAnnouncement, and removeSavedAnnouncement handle admin-approved notices cleanly', async () => {
+  const {
+    normalizeAnnouncementHistory,
+    addSavedAnnouncement,
+    removeSavedAnnouncement,
+  } = await import('./logic');
+  const { sanitizeSyncPayload } = await import('./cloudSync');
+
+  assert.deepEqual(normalizeAnnouncementHistory(null), []);
+  const normalized = normalizeAnnouncementHistory([
+    { id: 'ann 1', content: '  Thông báo   cũ 1  ', createdAt: 100 },
+    { id: 'ann_2', content: '   ', createdAt: 200 },
+    { id: 'ann_3', content: 'Thông báo cũ 2', createdAt: 300 },
+  ]);
+  assert.equal(normalized.length, 2);
+  assert.equal(normalized[0].id, 'ann_3');
+  assert.equal(normalized[1].id, 'ann_1');
+  assert.equal(normalized[1].content, 'Thông báo   cũ 1');
+
+  const added1 = addSavedAnnouncement([], '  Mở order tuần này ', 500);
+  assert.equal(added1.length, 1);
+  assert.equal(added1[0].content, 'Mở order tuần này');
+  assert.equal(added1[0].createdAt, 500);
+
+  // Deduplicates exact content and bumps timestamp to top
+  const addedDup = addSavedAnnouncement(added1, 'Mở order tuần này', 900);
+  assert.equal(addedDup.length, 1);
+  assert.equal(addedDup[0].createdAt, 900);
+
+  const addedBlank = addSavedAnnouncement(addedDup, '   ', 1000);
+  assert.equal(addedBlank.length, 1);
+
+  const added2 = addSavedAnnouncement(addedDup, 'Lịch phát sóng mới', 1100);
+  assert.equal(added2.length, 2);
+  assert.equal(added2[0].content, 'Lịch phát sóng mới');
+
+  const removed = removeSavedAnnouncement(added2, added2[0].id);
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0].content, 'Mở order tuần này');
+
+  const synced = sanitizeSyncPayload({
+    characters: [],
+    webMusic: [],
+    announcement: 'Live',
+    announcementHistory: added2,
+  });
+  assert.equal(synced?.announcementHistory?.length, 2);
+});
 

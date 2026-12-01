@@ -216,6 +216,7 @@ export const InlinePlaylistPanel: React.FC<InlinePlaylistPanelProps> = ({
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     if (realIndex !== -1) onSelectSong(realIndex);
@@ -1177,6 +1178,7 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     setActiveCharacterFolder(folder.name);

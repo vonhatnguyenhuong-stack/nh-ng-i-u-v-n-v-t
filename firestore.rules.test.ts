@@ -62,4 +62,8 @@ test('firestore.rules enforces Eight Pillars security guards and avoids anti-pat
   assert.ok(rulesText.includes('isValidLikeReceipt('));
   assert.ok(rulesText.includes('existsAfter('));
   assert.ok(rulesText.includes('getAfter('));
+  assert.ok(blueprint.entities.Character.properties.adminNote);
+  assert.ok(rulesText.includes("isOptionalString(data, 'adminNote', 300)"));
+  assert.ok(blueprint.entities.AquariumConfig.properties.announcementHistory);
+  assert.ok(rulesText.includes('isValidAnnouncementHistory('));
 });

@@ -48,6 +48,19 @@ let inMemoryLikesLedger: LikesLedger | null = null;
 let snapshotWriteQueue: Promise<void> = Promise.resolve();
 let ideasWriteQueue: Promise<void> = Promise.resolve();
 let likesLedgerWriteQueue: Promise<void> = Promise.resolve();
+const sseClients = new Set<Response>();
+
+function broadcastSseEvent(eventName: string, payload: unknown): void {
+  if (sseClients.size === 0) return;
+  const serialized = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of Array.from(sseClients)) {
+    try {
+      client.write(serialized);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
 
 async function ensureDataDir(): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
@@ -79,6 +92,11 @@ async function writeLocalSnapshot(snapshot: StoredSyncSnapshot): Promise<void> {
   const next = snapshotWriteQueue.then(runWrite, runWrite);
   snapshotWriteQueue = next.catch(() => {});
   await next;
+  broadcastSseEvent('sync', {
+    updatedAt: snapshot.updatedAt,
+    updatedBy: snapshot.updatedBy || 'server',
+    snapshot,
+  });
 }
 
 async function readIdeasStore(): Promise<StoredIdeaRecord[]> {
@@ -342,6 +360,44 @@ async function startServer(): Promise<void> {
     }
     const previewUrl = await lookupAudioPreviewUrl(title, artist);
     res.json({ ok: true, previewUrl });
+  });
+
+  app.get('/api/sync/stream', async (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    sseClients.add(res);
+
+    const current = await readLocalSnapshot();
+    try {
+      res.write(
+        `event: connected\ndata: ${JSON.stringify({
+          updatedAt: current?.updatedAt || 0,
+          updatedBy: current?.updatedBy || 'server',
+          snapshot: current,
+        })}\n\n`
+      );
+    } catch {
+      sseClients.delete(res);
+      return;
+    }
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    });
   });
 
   app.get('/api/sync', async (_req: Request, res: Response) => {

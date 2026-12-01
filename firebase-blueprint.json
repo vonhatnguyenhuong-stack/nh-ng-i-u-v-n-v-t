@@ -73,6 +73,10 @@
           "minLength": 1,
           "maxLength": 2000
         },
+        "announcementHistory": {
+          "type": "array",
+          "description": "Up to 50 admin-approved saved announcements."
+        },
         "defaultTags": {
           "type": "array",
           "description": "Up to 40 character tags."
@@ -164,6 +168,10 @@
         "description": {
           "type": "string",
           "maxLength": 2000
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
         },
         "imageUrl": {
           "type": "string",
