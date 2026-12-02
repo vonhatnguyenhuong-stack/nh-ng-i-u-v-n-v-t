@@ -1,4 +1,15 @@
-import { AnnouncementItem, Character, CharacterNoteTopic, CommentItem, IdeaSubmission, PartnerProfile } from '../types';
+import {
+  AnnouncementItem,
+  AquariumSyncPayload,
+  Artwork,
+  Character,
+  CharacterNote,
+  CharacterNoteTopic,
+  CommentItem,
+  IdeaSubmission,
+  PartnerProfile,
+  RoleplayScenario,
+} from '../types';
 
 export const ADMIN_DEFAULT_PASSWORD = '527';
 
@@ -711,3 +722,265 @@ export function removeSavedAnnouncement(
 ): AnnouncementItem[] {
   return history.filter((item) => item.id !== id);
 }
+
+export function getMostLovedNameSizeClass(name: string, isTopRow: boolean): string {
+  const len = typeof name === 'string' ? name.trim().length : 0;
+  if (len <= 12) {
+    return isTopRow ? 'text-[10.5px] sm:text-[15.5px]' : 'text-[9.2px] sm:text-[14px]';
+  }
+  if (len <= 24) {
+    return isTopRow ? 'text-[9.5px] sm:text-[13px]' : 'text-[8.5px] sm:text-[11.5px]';
+  }
+  if (len <= 42) {
+    return isTopRow ? 'text-[8.5px] sm:text-[11px]' : 'text-[7.8px] sm:text-[9.8px]';
+  }
+  return isTopRow ? 'text-[7.8px] sm:text-[9.8px]' : 'text-[7.2px] sm:text-[8.8px]';
+}
+
+export function getMostLovedExtraNameSizeClass(name: string): string {
+  const len = typeof name === 'string' ? name.trim().length : 0;
+  if (len <= 24) return 'text-[11px] sm:text-xs';
+  if (len <= 48) return 'text-[10px] sm:text-[11px]';
+  return 'text-[9.5px] sm:text-[10.5px]';
+}
+
+export const PENDING_SYNC_STORAGE_KEY = 'fb_pending_firestore_sync_v1';
+
+export type PendingConfigKey =
+  | 'announcement'
+  | 'announcementHistory'
+  | 'defaultTags'
+  | 'connectLinks'
+  | 'partners'
+  | 'siteTitles';
+
+export interface PendingSyncState {
+  characterIds: string[];
+  deletedCharacterIds: string[];
+  scenarioIds: string[];
+  deletedScenarioIds: string[];
+  noteIds: string[];
+  deletedNoteIds: string[];
+  artworkIds: string[];
+  deletedArtworkIds: string[];
+  ideaIds: string[];
+  deletedIdeaIds: string[];
+  dirtyConfigKeys: PendingConfigKey[];
+  playlistDirty: boolean;
+}
+
+export function createEmptyPendingSyncState(): PendingSyncState {
+  return {
+    characterIds: [],
+    deletedCharacterIds: [],
+    scenarioIds: [],
+    deletedScenarioIds: [],
+    noteIds: [],
+    deletedNoteIds: [],
+    artworkIds: [],
+    deletedArtworkIds: [],
+    ideaIds: [],
+    deletedIdeaIds: [],
+    dirtyConfigKeys: [],
+    playlistDirty: false,
+  };
+}
+
+function uniqueStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+const VALID_CONFIG_KEYS = new Set<PendingConfigKey>([
+  'announcement',
+  'announcementHistory',
+  'defaultTags',
+  'connectLinks',
+  'partners',
+  'siteTitles',
+]);
+
+export function normalizePendingSyncState(raw: unknown): PendingSyncState {
+  if (!raw || typeof raw !== 'object') return createEmptyPendingSyncState();
+  const rec = raw as Record<string, unknown>;
+  return {
+    characterIds: uniqueStringArray(rec.characterIds),
+    deletedCharacterIds: uniqueStringArray(rec.deletedCharacterIds),
+    scenarioIds: uniqueStringArray(rec.scenarioIds),
+    deletedScenarioIds: uniqueStringArray(rec.deletedScenarioIds),
+    noteIds: uniqueStringArray(rec.noteIds),
+    deletedNoteIds: uniqueStringArray(rec.deletedNoteIds),
+    artworkIds: uniqueStringArray(rec.artworkIds),
+    deletedArtworkIds: uniqueStringArray(rec.deletedArtworkIds),
+    ideaIds: uniqueStringArray(rec.ideaIds),
+    deletedIdeaIds: uniqueStringArray(rec.deletedIdeaIds),
+    dirtyConfigKeys: uniqueStringArray(rec.dirtyConfigKeys).filter((k): k is PendingConfigKey =>
+      VALID_CONFIG_KEYS.has(k as PendingConfigKey)
+    ),
+    playlistDirty: Boolean(rec.playlistDirty),
+  };
+}
+
+export function hasAnyPendingSync(pending: PendingSyncState): boolean {
+  return (
+    pending.characterIds.length > 0 ||
+    pending.deletedCharacterIds.length > 0 ||
+    pending.scenarioIds.length > 0 ||
+    pending.deletedScenarioIds.length > 0 ||
+    pending.noteIds.length > 0 ||
+    pending.deletedNoteIds.length > 0 ||
+    pending.artworkIds.length > 0 ||
+    pending.deletedArtworkIds.length > 0 ||
+    pending.ideaIds.length > 0 ||
+    pending.deletedIdeaIds.length > 0 ||
+    pending.dirtyConfigKeys.length > 0 ||
+    pending.playlistDirty
+  );
+}
+
+export function mergeCommentsById(
+  primary: CommentItem[] = [],
+  secondary: CommentItem[] = []
+): CommentItem[] {
+  const map = new Map<string, CommentItem>();
+  for (const item of [...(Array.isArray(primary) ? primary : []), ...(Array.isArray(secondary) ? secondary : [])]) {
+    if (!item || typeof item !== 'object' || !item.id) continue;
+    map.set(item.id, item);
+  }
+  return Array.from(map.values())
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+    .slice(-100);
+}
+
+export function mergeCollectionWithPending<T extends { id: string; createdAt?: number }>(
+  remoteList: T[],
+  localList: T[],
+  pendingUpsertIds: string[] = [],
+  pendingDeleteIds: string[] = [],
+  mergeItem?: (remoteItem: T, localItem: T) => T
+): T[] {
+  const deletedSet = new Set(pendingDeleteIds);
+  const upsertSet = new Set(pendingUpsertIds);
+  const map = new Map<string, T>();
+
+  for (const remoteItem of remoteList) {
+    if (!remoteItem?.id || deletedSet.has(remoteItem.id)) continue;
+    map.set(remoteItem.id, remoteItem);
+  }
+
+  for (const localItem of localList) {
+    if (!localItem?.id || deletedSet.has(localItem.id)) continue;
+    if (!upsertSet.has(localItem.id)) continue;
+    const existingRemote = map.get(localItem.id);
+    if (existingRemote && mergeItem) {
+      map.set(localItem.id, mergeItem(existingRemote, localItem));
+    } else {
+      map.set(localItem.id, localItem);
+    }
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+  );
+}
+
+export function mergeCharactersForSync(
+  remoteChars: Character[],
+  localChars: Character[],
+  pendingUpsertIds: string[] = [],
+  pendingDeleteIds: string[] = []
+): Character[] {
+  return mergeCollectionWithPending(
+    remoteChars,
+    localChars,
+    pendingUpsertIds,
+    pendingDeleteIds,
+    (remoteChar, localChar) => ({
+      ...localChar,
+      likes: Math.max(
+        Math.max(0, Math.floor(Number(remoteChar.likes) || 0)),
+        Math.max(0, Math.floor(Number(localChar.likes) || 0))
+      ),
+      comments: mergeCommentsById(remoteChar.comments, localChar.comments),
+      createdAt: Math.min(remoteChar.createdAt || Date.now(), localChar.createdAt || Date.now()),
+    })
+  );
+}
+
+export function mergeAquariumPayloadWithRemote(
+  remote: AquariumSyncPayload,
+  local: AquariumSyncPayload,
+  pending: PendingSyncState
+): AquariumSyncPayload {
+  const dirtyConfig = new Set(pending.dirtyConfigKeys);
+
+  const mergedCharacters = mergeCharactersForSync(
+    remote.characters,
+    local.characters,
+    pending.characterIds,
+    pending.deletedCharacterIds
+  );
+
+  const mergedScenarios = mergeCollectionWithPending<RoleplayScenario>(
+    remote.roleplayScenarios,
+    local.roleplayScenarios,
+    pending.scenarioIds,
+    pending.deletedScenarioIds
+  );
+
+  const mergedNotes = mergeCollectionWithPending<CharacterNote>(
+    remote.characterNotes,
+    local.characterNotes,
+    pending.noteIds,
+    pending.deletedNoteIds
+  );
+
+  const mergedArtworks = mergeCollectionWithPending<Artwork>(
+    remote.artworks,
+    local.artworks,
+    pending.artworkIds,
+    pending.deletedArtworkIds
+  );
+
+  const deletedIdeas = new Set(pending.deletedIdeaIds);
+  const mergedIdeas = mergeCollectionWithPending<IdeaSubmission>(
+    remote.submittedIdeas,
+    local.submittedIdeas,
+    pending.ideaIds,
+    pending.deletedIdeaIds,
+    (remoteIdea, localIdea) => ({
+      ...remoteIdea,
+      ...localIdea,
+      likes: Math.max(remoteIdea.likes || 0, localIdea.likes || 0),
+      adminComments: mergeCommentsById(remoteIdea.adminComments, localIdea.adminComments),
+    })
+  ).filter((item) => !deletedIdeas.has(item.id));
+
+  return {
+    characters: mergedCharacters,
+    roleplayScenarios: mergedScenarios,
+    characterNotes: mergedNotes,
+    artworks: mergedArtworks,
+    submittedIdeas: mergedIdeas,
+    defaultTags: dirtyConfig.has('defaultTags') ? local.defaultTags : remote.defaultTags,
+    connectLinks: dirtyConfig.has('connectLinks') ? local.connectLinks : remote.connectLinks,
+    partners: normalizePartnersList(dirtyConfig.has('partners') ? local.partners : remote.partners),
+    siteTitles: dirtyConfig.has('siteTitles') ? local.siteTitles : remote.siteTitles,
+    announcement: dirtyConfig.has('announcement') ? local.announcement : remote.announcement,
+    announcementHistory: dirtyConfig.has('announcementHistory')
+      ? normalizeAnnouncementHistory(local.announcementHistory)
+      : normalizeAnnouncementHistory(remote.announcementHistory),
+    webMusic: pending.playlistDirty && local.webMusic.length > 0 ? local.webMusic : remote.webMusic,
+  };
+}
+
+

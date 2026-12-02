@@ -310,7 +310,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       mood: rpMood.trim() || undefined,
       prompt: rpPrompt.trim(),
     });
-    void onSaveAndSync?.();
     setRpTitle('');
     setRpMood('');
     setRpPrompt('');
@@ -389,7 +388,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setNoteFeedback('Đã thêm & đồng bộ bài viết mới vào Sth about char!');
     }
 
-    void onSaveAndSync?.();
     setEditingNoteId(null);
     setNoteTitle('');
     setNoteContent('');
@@ -470,7 +468,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       facebookUrl: (draft.facebookUrl || '').trim(),
       discordUrl: nextDiscordUrl,
     });
-    void onSaveAndSync?.();
     setPartnerFeedback({ type: 'success', text: `Đã lưu & đồng bộ ${draft.name.trim()}!` });
     setTimeout(() => setPartnerFeedback(null), 2600);
   };
@@ -483,7 +480,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       forms: linksDraft.forms.trim(),
       ngl: linksDraft.ngl.trim(),
     });
-    void onSaveAndSync?.();
     setLinksSavedNotice(true);
     setTimeout(() => setLinksSavedNotice(false), 2500);
   };
@@ -506,7 +502,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       }
     });
     onUpdateSiteTitles(cleaned);
-    void onSaveAndSync?.();
     setTitlesSavedNotice('Đã lưu & đồng bộ toàn bộ tiêu đề web!');
     setTimeout(() => setTitlesSavedNotice(null), 2600);
   };
@@ -569,19 +564,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               <>
                 <button
                   type="button"
+                  disabled={syncStatus.state === 'syncing'}
                   onClick={async () => {
+                    setHeaderSyncNotice('Đang đồng bộ...');
                     const ok = onSaveAndSync ? await onSaveAndSync() : await onPushToCloud();
                     setHeaderSyncNotice(
                       ok
-                        ? 'Đã lưu & đồng bộ đa thiết bị!'
+                        ? 'Đã đồng bộ thành công!'
                         : 'Đã lưu cục bộ (localStorage) — sẽ đồng bộ khi có mạng.'
                     );
-                    setTimeout(() => setHeaderSyncNotice(null), 3000);
+                    setTimeout(() => setHeaderSyncNotice(null), 3200);
                   }}
-                  className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn transition-colors"
+                  className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] disabled:opacity-60 text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn transition-colors"
                 >
                   <Cloud className="w-3.5 h-3.5" />
-                  <span>Lưu &amp; Đồng bộ</span>
+                  <span>{syncStatus.state === 'syncing' ? 'Đang đồng bộ...' : 'Lưu & Đồng bộ'}</span>
                 </button>
                 <button
                   type="button"
@@ -761,33 +758,43 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
+                        data-testid="admin-pull-sync-btn"
+                        disabled={syncStatus.state === 'syncing'}
                         onClick={async () => {
+                          setSyncNotice('Đang đồng bộ...');
                           const ok = await onPullFromCloud();
                           setSyncNotice(
                             ok
-                              ? 'Đã tải dữ liệu mới nhất từ Cloud về thiết bị này!'
-                              : 'Chưa có bản lưu mới hơn trên Cloud — đang sử dụng bản localStorage.'
+                              ? 'Đã đồng bộ thành công! (Ưu tiên kéo & hợp nhất an toàn từ Firestore)'
+                              : 'Chưa có bản lưu mới hơn trên Cloud — đang giữ an toàn dữ liệu trên máy.'
                           );
                         }}
-                        className="min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-2xl bg-[#9EC5FE] hover:bg-[#7FB3FE] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn"
+                        className="min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-2xl bg-[#9EC5FE] hover:bg-[#7FB3FE] disabled:opacity-60 text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn"
                       >
                         <RefreshCw
                           className={`w-3.5 h-3.5 ${syncStatus.state === 'syncing' ? 'animate-spin' : ''}`}
                         />
-                        <span>Đồng bộ / Tải lại dữ liệu mới nhất</span>
+                        <span>
+                          {syncStatus.state === 'syncing'
+                            ? 'Đang đồng bộ...'
+                            : 'Đồng bộ / Tải lại dữ liệu mới nhất'}
+                        </span>
                       </button>
 
                       <button
                         type="button"
+                        data-testid="admin-push-sync-btn"
+                        disabled={syncStatus.state === 'syncing'}
                         onClick={async () => {
+                          setSyncNotice('Đang đồng bộ...');
                           const ok = await (onSaveAndSync ? onSaveAndSync() : onPushToCloud());
                           setSyncNotice(
                             ok
-                              ? 'Đã đẩy toàn bộ dữ liệu hiện tại (nhạc, nhân vật, tiêu đề, notes, tranh...) lên Cloud!'
-                              : 'Đang ngoại tuyến hoặc chưa kết nối được Cloud — toàn bộ dữ liệu vẫn được lưu trong localStorage.'
+                              ? 'Đã đồng bộ thành công! Dữ liệu đã được hợp nhất an toàn với Firestore.'
+                              : 'Đang ngoại tuyến hoặc chưa kết nối được Cloud — toàn bộ thay đổi được giữ chờ đồng bộ trong localStorage.'
                           );
                         }}
-                        className="min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn"
+                        className="min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] disabled:opacity-60 text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         <span>Đẩy dữ liệu máy này lên Cloud</span>
@@ -795,8 +802,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </div>
 
                     {syncNotice && (
-                      <div className="px-3.5 py-2 rounded-2xl bg-[#FFFDF9] text-[#2B6E53] text-xs font-body font-bold flex items-center gap-2">
-                        <Check className="w-4 h-4 shrink-0" />
+                      <div
+                        data-testid="admin-sync-notice"
+                        className="px-3.5 py-2 rounded-2xl bg-[#FFFDF9] text-[#2B6E53] text-xs font-body font-bold flex items-center gap-2"
+                      >
+                        {syncStatus.state === 'syncing' ? (
+                          <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-[#367ADF]" />
+                        ) : (
+                          <Check className="w-4 h-4 shrink-0" />
+                        )}
                         <span>{syncNotice}</span>
                       </div>
                     )}
@@ -812,8 +826,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         </div>
                         <p className="text-[11px] font-body text-[#7A4B3A] mt-0.5">
                           {firebaseUserEmail
-                            ? `Đang kết nối Google: ${firebaseUserEmail} (${isFirebaseAdmin ? 'Quyền Admin Firebase ✓' : 'Thành viên'})`
-                            : 'Đăng nhập Google để bật đồng bộ trực tiếp lên Cloud Firestore đa thiết bị theo thời gian thực.'}
+                            ? `Đang kết nối Google: ${firebaseUserEmail} (${isFirebaseAdmin ? 'Quyền Admin Firebase ✓ · Mọi thay đổi lưu thẳng Firestore' : 'Thành viên'})`
+                            : 'Bạn đang đăng nhập bằng mã cục bộ. Hãy liên kết Google Admin để mỗi lần thêm/sửa nhân vật hoặc đổi cài đặt đều ghi thẳng lên Firestore và tự đồng bộ đa thiết bị (thay đổi trước đó vẫn được giữ chờ để hợp nhất khi liên kết).'}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -956,7 +970,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           onClick={() => {
                             onResetSiteTitles();
                             setTitlesDraft(DEFAULT_SITE_TITLES);
-                            void onSaveAndSync?.();
                             setTitlesSavedNotice('Đã khôi phục & đồng bộ toàn bộ nội dung mặc định!');
                             setTimeout(() => setTitlesSavedNotice(null), 2600);
                           }}
@@ -1193,6 +1206,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
                   {/* Character List & Add/Delete */}
                   <div className="space-y-2">
+                    {!isFirebaseAdmin && onFirebaseSignIn && (
+                      <div className="px-3.5 py-2.5 rounded-2xl bg-[#FFF2D6] text-[#5C3A2E] text-[11px] font-body flex flex-wrap items-center justify-between gap-2 lineless-card">
+                        <span>
+                          Lưu ý: Chưa liên kết Google Admin — nhân vật mới đang xếp hàng chờ và sẽ tự đồng bộ lên Firestore ngay khi liên kết.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void onFirebaseSignIn()}
+                          className="px-3 py-1.5 rounded-xl bg-[#9EC5FE] hover:bg-[#7FB3FE] text-[#5C3A2E] text-[11px] font-display font-bold cursor-pointer lineless-btn shrink-0"
+                        >
+                          Liên kết Google (Firebase)
+                        </button>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-display font-bold uppercase tracking-wider text-[#5C3A2E]">
                         Danh sách nhân vật ({characters.length})

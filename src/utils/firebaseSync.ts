@@ -3,17 +3,23 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
+  DocumentReference,
+  DocumentSnapshot,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
+  Query,
   query,
+  QuerySnapshot,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
   where,
   writeBatch,
-  FieldValue,
 } from 'firebase/firestore';
 import {
   auth,
@@ -34,8 +40,16 @@ import {
   PartnerProfile,
   PlaylistItem,
   RoleplayScenario,
+  SiteTitles,
 } from '../types';
-import { DEFAULT_PARTNERS, normalizeAnnouncementHistory, normalizePartnersList } from './logic';
+import {
+  DEFAULT_PARTNERS,
+  mergeCommentsById,
+  normalizeAnnouncementHistory,
+  normalizePartnersList,
+  PendingConfigKey,
+  PendingSyncState,
+} from './logic';
 import { createDefaultWebMusic, hydrateDefaultPreviews } from './defaultPlaylist';
 import { DEFAULT_SITE_TITLES, mergeSiteTitles } from './titles';
 
@@ -56,7 +70,12 @@ function clampStr(val: unknown, maxLen: number): string {
 
 function timestampToMillis(val: unknown, fallback?: unknown): number {
   if (val instanceof Timestamp) return val.toMillis();
-  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis: () => number }).toMillis === 'function') {
+  if (
+    val &&
+    typeof val === 'object' &&
+    'toMillis' in val &&
+    typeof (val as { toMillis: () => number }).toMillis === 'function'
+  ) {
     return (val as { toMillis: () => number }).toMillis();
   }
   if (typeof fallback === 'number' && Number.isFinite(fallback) && fallback > 0) {
@@ -88,6 +107,37 @@ function stripUndefined<T>(input: T): T {
     return out as T;
   }
   return input;
+}
+
+function isPermissionDeniedError(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return msg.includes('missing or insufficient permissions') || msg.includes('permission_denied') || msg.includes('permission-denied');
+}
+
+async function getDocPreferServer(
+  ref: DocumentReference<DocumentData>
+): Promise<DocumentSnapshot<DocumentData>> {
+  try {
+    return await getDocFromServer(ref);
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      throw error;
+    }
+    return await getDoc(ref);
+  }
+}
+
+async function getDocsPreferServer(
+  q: Query<DocumentData>
+): Promise<QuerySnapshot<DocumentData>> {
+  try {
+    return await getDocsFromServer(q);
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      throw error;
+    }
+    return await getDocs(q);
+  }
 }
 
 function sanitizeSongsForFirestore(songs: PlaylistItem[]): PlaylistItem[] {
@@ -149,7 +199,7 @@ function sanitizeAnnouncementHistoryForFirestore(items?: AnnouncementItem[]): An
 }
 
 function sanitizeCommentsForFirestore(comments: CommentItem[]): CommentItem[] {
-  return (Array.isArray(comments) ? comments : []).slice(0, 100).map((c, idx) => ({
+  return (Array.isArray(comments) ? comments : []).slice(-100).map((c, idx) => ({
     id: toValidDocId(c.id, `cmt_${idx}`),
     author: clampStr(c.author, 100) || 'Khách',
     content: clampStr(c.content, 2000) || '...',
@@ -162,11 +212,10 @@ export async function checkFirestoreAdminAccess(user: User | null): Promise<bool
   if (isFirebaseAdminUser(user)) return true;
   const adminPath = `admins/${user.uid}`;
   try {
-    const snap = await getDoc(doc(db, 'admins', user.uid));
+    const snap = await getDocPreferServer(doc(db, 'admins', user.uid));
     return snap.exists();
   } catch (error) {
-    // Expected when non-admin checks admins/{uid} before rules or if disallowed
-    if (error instanceof Error && error.message.toLowerCase().includes('permission')) {
+    if (isPermissionDeniedError(error)) {
       return false;
     }
     handleFirestoreError(error, OperationType.GET, adminPath);
@@ -214,16 +263,15 @@ function mapDocToCharacter(data: Record<string, unknown>, docId: string): Charac
     id: typeof data.id === 'string' ? data.id : docId,
     name: String(data.name || ''),
     tags: Array.isArray(data.tags) ? data.tags.filter((t): t is string => typeof t === 'string') : [],
-    description: typeof data.description === 'string' ? data.description : undefined,
+    description:
+      typeof data.description === 'string' && data.description.trim() ? data.description : undefined,
     adminNote:
-      typeof data.adminNote === 'string' && data.adminNote.trim()
-        ? data.adminNote.trim()
-        : undefined,
-    imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
-    googleAiUrl: typeof data.googleAiUrl === 'string' ? data.googleAiUrl : undefined,
-    storyUrl: typeof data.storyUrl === 'string' ? data.storyUrl : undefined,
+      typeof data.adminNote === 'string' && data.adminNote.trim() ? data.adminNote.trim() : undefined,
+    imageUrl: typeof data.imageUrl === 'string' && data.imageUrl ? data.imageUrl : undefined,
+    googleAiUrl: typeof data.googleAiUrl === 'string' && data.googleAiUrl ? data.googleAiUrl : undefined,
+    storyUrl: typeof data.storyUrl === 'string' && data.storyUrl ? data.storyUrl : undefined,
     story: String(data.story || ''),
-    likes: typeof data.likes === 'number' ? data.likes : 0,
+    likes: typeof data.likes === 'number' ? Math.max(0, Math.floor(data.likes)) : 0,
     comments: Array.isArray(data.comments) ? (data.comments as CommentItem[]) : [],
     createdAt: timestampToMillis(data.createdAt, data.clientCreatedAt),
   };
@@ -234,7 +282,7 @@ function mapDocToScenario(data: Record<string, unknown>, docId: string): Rolepla
     id: typeof data.id === 'string' ? data.id : docId,
     title: String(data.title || ''),
     prompt: String(data.prompt || ''),
-    mood: typeof data.mood === 'string' ? data.mood : undefined,
+    mood: typeof data.mood === 'string' && data.mood.trim() ? data.mood : undefined,
     createdAt: timestampToMillis(data.createdAt, data.clientCreatedAt),
   };
 }
@@ -248,7 +296,7 @@ function mapDocToNote(data: Record<string, unknown>, docId: string): CharacterNo
     topic: topic === 'lore' || topic === 'daily' || topic === 'funfact' ? topic : undefined,
     title: String(data.title || ''),
     content: String(data.content || ''),
-    imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+    imageUrl: typeof data.imageUrl === 'string' && data.imageUrl ? data.imageUrl : undefined,
     createdAt: timestampToMillis(data.createdAt, data.clientCreatedAt),
     updatedAt: timestampToMillis(data.updatedAt, data.clientCreatedAt),
   };
@@ -260,7 +308,7 @@ function mapDocToArtwork(data: Record<string, unknown>, docId: string): Artwork 
     characterName: String(data.characterName || ''),
     artistName: String(data.artistName || ''),
     imageDataUrl: String(data.imageDataUrl || ''),
-    note: typeof data.note === 'string' ? data.note : undefined,
+    note: typeof data.note === 'string' && data.note.trim() ? data.note : undefined,
     tags: Array.isArray(data.tags) ? data.tags.filter((t): t is string => typeof t === 'string') : [],
     status: data.status === 'pending' ? 'pending' : 'approved',
     createdAt: timestampToMillis(data.createdAt, data.clientCreatedAt),
@@ -273,7 +321,7 @@ function mapDocToIdea(data: Record<string, unknown>, docId: string): IdeaSubmiss
     id: typeof data.id === 'string' ? data.id : docId,
     title: String(data.title || ''),
     content: String(data.content || ''),
-    author: typeof data.author === 'string' ? data.author : undefined,
+    author: typeof data.author === 'string' && data.author.trim() ? data.author : undefined,
     postcardStyle:
       style === 'classic' || style === 'botanical' || style === 'starlight' ? style : undefined,
     likes: typeof data.likes === 'number' ? Math.max(0, Math.floor(data.likes)) : 0,
@@ -284,7 +332,7 @@ function mapDocToIdea(data: Record<string, unknown>, docId: string): IdeaSubmiss
 
 export async function pullAquariumFromFirestore(
   isAdminAuth: boolean,
-  currentUser: User | null
+  _currentUser: User | null
 ): Promise<{
   hasRemoteData: boolean;
   updatedAt: number;
@@ -301,9 +349,9 @@ export async function pullAquariumFromFirestore(
   let siteTitles = DEFAULT_SITE_TITLES;
   let webMusic = createDefaultWebMusic();
 
-  // 1. Singleton Config
+  // 1. Singleton Config (server-first!)
   try {
-    const cfgSnap = await getDoc(doc(db, 'aquariumConfig', 'main'));
+    const cfgSnap = await getDocPreferServer(doc(db, 'aquariumConfig', 'main'));
     if (cfgSnap.exists()) {
       hasRemoteData = true;
       const d = cfgSnap.data() as Record<string, unknown>;
@@ -331,9 +379,9 @@ export async function pullAquariumFromFirestore(
     handleFirestoreError(error, OperationType.GET, 'aquariumConfig/main');
   }
 
-  // 2. Singleton Playlist
+  // 2. Singleton Playlist (server-first!)
   try {
-    const plSnap = await getDoc(doc(db, 'playlists', 'webMusic'));
+    const plSnap = await getDocPreferServer(doc(db, 'playlists', 'webMusic'));
     if (plSnap.exists()) {
       hasRemoteData = true;
       const d = plSnap.data() as Record<string, unknown>;
@@ -346,13 +394,13 @@ export async function pullAquariumFromFirestore(
     handleFirestoreError(error, OperationType.GET, 'playlists/webMusic');
   }
 
-  // 3. Public Characters
+  // 3. Characters (server-first!)
   const characters: Character[] = [];
   try {
     const charQuery = isAdminAuth
       ? collection(db, 'characters')
       : query(collection(db, 'characters'), where('isPublic', '==', true));
-    const charSnap = await getDocs(charQuery);
+    const charSnap = await getDocsPreferServer(charQuery);
     if (!charSnap.empty) hasRemoteData = true;
     charSnap.forEach((docSnap) => {
       const d = docSnap.data() as Record<string, unknown>;
@@ -364,13 +412,13 @@ export async function pullAquariumFromFirestore(
     handleFirestoreError(error, OperationType.LIST, 'characters');
   }
 
-  // 4. Roleplay Scenarios
+  // 4. Roleplay Scenarios (server-first!)
   const roleplayScenarios: RoleplayScenario[] = [];
   try {
     const rpQuery = isAdminAuth
       ? collection(db, 'roleplayScenarios')
       : query(collection(db, 'roleplayScenarios'), where('isPublic', '==', true));
-    const rpSnap = await getDocs(rpQuery);
+    const rpSnap = await getDocsPreferServer(rpQuery);
     if (!rpSnap.empty) hasRemoteData = true;
     rpSnap.forEach((docSnap) => {
       const d = docSnap.data() as Record<string, unknown>;
@@ -382,13 +430,13 @@ export async function pullAquariumFromFirestore(
     handleFirestoreError(error, OperationType.LIST, 'roleplayScenarios');
   }
 
-  // 5. Character Notes
+  // 5. Character Notes (server-first!)
   const characterNotes: CharacterNote[] = [];
   try {
     const noteQuery = isAdminAuth
       ? collection(db, 'characterNotes')
       : query(collection(db, 'characterNotes'), where('isPublic', '==', true));
-    const noteSnap = await getDocs(noteQuery);
+    const noteSnap = await getDocsPreferServer(noteQuery);
     if (!noteSnap.empty) hasRemoteData = true;
     noteSnap.forEach((docSnap) => {
       const d = docSnap.data() as Record<string, unknown>;
@@ -400,13 +448,13 @@ export async function pullAquariumFromFirestore(
     handleFirestoreError(error, OperationType.LIST, 'characterNotes');
   }
 
-  // 6. Artworks (approved publicly, all if admin)
+  // 6. Artworks (server-first!)
   const artworks: Artwork[] = [];
   try {
     const artQuery = isAdminAuth
       ? collection(db, 'artworks')
       : query(collection(db, 'artworks'), where('status', '==', 'approved'));
-    const artSnap = await getDocs(artQuery);
+    const artSnap = await getDocsPreferServer(artQuery);
     if (!artSnap.empty) hasRemoteData = true;
     artSnap.forEach((docSnap) => {
       const d = docSnap.data() as Record<string, unknown>;
@@ -418,17 +466,21 @@ export async function pullAquariumFromFirestore(
     handleFirestoreError(error, OperationType.LIST, 'artworks');
   }
 
-  // 7. Submitted Ideas (publicly readable when isPublic == true, all if admin)
+  // 7. Submitted Ideas (server-first!)
   const submittedIdeas: IdeaSubmission[] = [];
   try {
     const ideaQuery = isAdminAuth
       ? collection(db, 'submittedIdeas')
       : query(collection(db, 'submittedIdeas'), where('isPublic', '==', true));
-    const ideaSnap = await getDocs(ideaQuery);
+    const ideaSnap = await getDocsPreferServer(ideaQuery);
     if (!ideaSnap.empty) hasRemoteData = true;
     ideaSnap.forEach((docSnap) => {
       const d = docSnap.data() as Record<string, unknown>;
-      maxUpdatedAt = Math.max(maxUpdatedAt, timestampToMillis(d.createdAt));
+      maxUpdatedAt = Math.max(
+        maxUpdatedAt,
+        timestampToMillis(d.createdAt),
+        timestampToMillis(d.updatedAt, 0)
+      );
       submittedIdeas.push(mapDocToIdea(d, docSnap.id));
     });
     submittedIdeas.sort((a, b) => b.createdAt - a.createdAt);
@@ -462,21 +514,24 @@ export function subscribeAquariumRealtime(
   onPatch: (patch: Partial<AquariumSyncPayload>, updatedAt: number) => void
 ): () => void {
   const unsubs: Array<() => void> = [];
-  let hasConfirmedConfigDoc = false;
-  let lastConfigUpdatedAt = 0;
+  let hasServerConfigDoc = false;
 
   unsubs.push(
     onSnapshot(
       doc(db, 'aquariumConfig', 'main'),
       (snap) => {
         if (!snap.exists()) {
-          hasConfirmedConfigDoc = false;
+          hasServerConfigDoc = false;
           return;
         }
-        hasConfirmedConfigDoc = true;
+        if (snap.metadata.fromCache && !hasServerConfigDoc) {
+          // Allow cached render immediately if non-empty, server event will follow
+        }
+        if (!snap.metadata.fromCache) {
+          hasServerConfigDoc = true;
+        }
         const d = snap.data() as Record<string, unknown>;
         const ts = timestampToMillis(d.updatedAt);
-        lastConfigUpdatedAt = ts;
         onPatch(
           {
             announcement:
@@ -531,7 +586,8 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       charQuery,
       (snap) => {
-        if (snap.empty && !hasConfirmedConfigDoc) return;
+        // Ignore empty offline cache before server confirms (unless server truly says empty)
+        if (snap.empty && snap.metadata.fromCache) return;
         const items: Character[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -540,10 +596,7 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToCharacter(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        const resolvedTs = ts || lastConfigUpdatedAt;
-        if (resolvedTs > 0) {
-          onPatch({ characters: items }, resolvedTs);
-        }
+        onPatch({ characters: items }, ts || Date.now());
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'characters');
@@ -558,7 +611,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       rpQuery,
       (snap) => {
-        if (snap.empty && !hasConfirmedConfigDoc) return;
+        if (snap.empty && snap.metadata.fromCache) return;
         const items: RoleplayScenario[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -567,10 +620,7 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToScenario(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        const resolvedTs = ts || lastConfigUpdatedAt;
-        if (resolvedTs > 0) {
-          onPatch({ roleplayScenarios: items }, resolvedTs);
-        }
+        onPatch({ roleplayScenarios: items }, ts || Date.now());
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'roleplayScenarios');
@@ -585,7 +635,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       noteQuery,
       (snap) => {
-        if (snap.empty && !hasConfirmedConfigDoc) return;
+        if (snap.empty && snap.metadata.fromCache) return;
         const items: CharacterNote[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -594,10 +644,7 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToNote(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        const resolvedTs = ts || lastConfigUpdatedAt;
-        if (resolvedTs > 0) {
-          onPatch({ characterNotes: items }, resolvedTs);
-        }
+        onPatch({ characterNotes: items }, ts || Date.now());
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'characterNotes');
@@ -612,7 +659,7 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       artQuery,
       (snap) => {
-        if (snap.empty && !hasConfirmedConfigDoc) return;
+        if (snap.empty && snap.metadata.fromCache) return;
         const items: Artwork[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
@@ -621,10 +668,7 @@ export function subscribeAquariumRealtime(
           items.push(mapDocToArtwork(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        const resolvedTs = ts || lastConfigUpdatedAt;
-        if (resolvedTs > 0) {
-          onPatch({ artworks: items }, resolvedTs);
-        }
+        onPatch({ artworks: items }, ts || Date.now());
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'artworks');
@@ -639,19 +683,20 @@ export function subscribeAquariumRealtime(
     onSnapshot(
       ideaQuery,
       (snap) => {
-        if (snap.empty && !hasConfirmedConfigDoc) return;
+        if (snap.empty && snap.metadata.fromCache) return;
         const items: IdeaSubmission[] = [];
         let ts = 0;
         snap.forEach((docSnap) => {
           const d = docSnap.data() as Record<string, unknown>;
-          ts = Math.max(ts, timestampToMillis(d.createdAt));
+          ts = Math.max(
+            ts,
+            timestampToMillis(d.createdAt),
+            timestampToMillis(d.updatedAt, 0)
+          );
           items.push(mapDocToIdea(d, docSnap.id));
         });
         items.sort((a, b) => b.createdAt - a.createdAt);
-        const resolvedTs = ts || lastConfigUpdatedAt;
-        if (resolvedTs > 0) {
-          onPatch({ submittedIdeas: items }, resolvedTs);
-        }
+        onPatch({ submittedIdeas: items }, ts || Date.now());
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'submittedIdeas');
@@ -664,157 +709,489 @@ export function subscribeAquariumRealtime(
   };
 }
 
-export async function pushAquariumToFirestore(
-  payload: AquariumSyncPayload,
-  user: User
+export interface AquariumConfigPartial {
+  announcement?: string;
+  announcementHistory?: AnnouncementItem[];
+  defaultTags?: string[];
+  connectLinks?: ConnectLinks;
+  partners?: PartnerProfile[];
+  siteTitles?: SiteTitles;
+}
+
+/**
+ * Granularly update ONLY the changed fields of aquariumConfig/main after reading latest server doc.
+ */
+export async function saveAquariumConfigInFirestore(
+  partial: AquariumConfigPartial,
+  user: User,
+  fallbackFull?: Partial<AquariumSyncPayload>
 ): Promise<number> {
   const uid = toValidDocId(user.uid, 'admin');
-
-  // 1. Upsert aquariumConfig/main
   const cfgPath = 'aquariumConfig/main';
   const cfgRef = doc(db, 'aquariumConfig', 'main');
-  try {
-    const cfgExisting = await getDoc(cfgRef);
-    const mutableCfg = stripUndefined({
-      announcement: clampStr(payload.announcement, 2000).trim() || FALLBACK_ANNOUNCEMENT,
-      announcementHistory: sanitizeAnnouncementHistoryForFirestore(payload.announcementHistory),
-      defaultTags: (payload.defaultTags || [])
-        .filter((t): t is string => typeof t === 'string')
-        .slice(0, 40)
-        .map((t) => clampStr(t, 100)),
-      connectLinks: sanitizeConnectLinksForFirestore(payload.connectLinks),
-      partners: sanitizePartnersForFirestore(payload.partners),
-      siteTitles: sanitizeSiteTitlesForFirestore(payload.siteTitles as unknown as Record<string, string>),
-      updatedByUid: uid,
-      updatedAt: serverTimestamp(),
-    });
-    if (!cfgExisting.exists()) {
-      await setDoc(cfgRef, { ...mutableCfg, createdAt: serverTimestamp() });
-    } else {
-      await updateDoc(cfgRef, mutableCfg);
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, cfgPath);
-  }
 
-  // 2. Upsert playlists/webMusic
-  const plPath = 'playlists/webMusic';
-  const plRef = doc(db, 'playlists', 'webMusic');
   try {
-    const plExisting = await getDoc(plRef);
-    const mutablePl = {
-      songs: sanitizeSongsForFirestore(payload.webMusic),
+    const existingSnap = await getDocPreferServer(cfgRef);
+
+    const patchFields: Record<string, unknown> = {
       updatedByUid: uid,
       updatedAt: serverTimestamp(),
     };
-    if (!plExisting.exists()) {
+
+    if (partial.announcement !== undefined) {
+      patchFields.announcement = clampStr(partial.announcement, 2000).trim() || FALLBACK_ANNOUNCEMENT;
+    }
+    if (partial.announcementHistory !== undefined) {
+      patchFields.announcementHistory = sanitizeAnnouncementHistoryForFirestore(
+        partial.announcementHistory
+      );
+    }
+    if (partial.defaultTags !== undefined) {
+      patchFields.defaultTags = (partial.defaultTags || [])
+        .filter((t): t is string => typeof t === 'string')
+        .slice(0, 40)
+        .map((t) => clampStr(t, 100));
+    }
+    if (partial.connectLinks !== undefined) {
+      patchFields.connectLinks = sanitizeConnectLinksForFirestore(partial.connectLinks);
+    }
+    if (partial.partners !== undefined) {
+      patchFields.partners = sanitizePartnersForFirestore(partial.partners);
+    }
+    if (partial.siteTitles !== undefined) {
+      patchFields.siteTitles = sanitizeSiteTitlesForFirestore(
+        partial.siteTitles as unknown as Record<string, string>
+      );
+    }
+
+    if (!existingSnap.exists()) {
+      const fullCreate = stripUndefined({
+        announcement:
+          clampStr(partial.announcement ?? fallbackFull?.announcement, 2000).trim() ||
+          FALLBACK_ANNOUNCEMENT,
+        announcementHistory: sanitizeAnnouncementHistoryForFirestore(
+          partial.announcementHistory ?? fallbackFull?.announcementHistory
+        ),
+        defaultTags: (partial.defaultTags ?? fallbackFull?.defaultTags ?? ['fantasy', 'hiện đại', 'GL', 'Âu cổ'])
+          .filter((t): t is string => typeof t === 'string')
+          .slice(0, 40)
+          .map((t) => clampStr(t, 100)),
+        connectLinks: sanitizeConnectLinksForFirestore(
+          partial.connectLinks ??
+            fallbackFull?.connectLinks ?? { facebook: '', discord: '', forms: '', ngl: '' }
+        ),
+        partners: sanitizePartnersForFirestore(partial.partners ?? fallbackFull?.partners),
+        siteTitles: sanitizeSiteTitlesForFirestore(
+          ((partial.siteTitles ?? fallbackFull?.siteTitles ?? DEFAULT_SITE_TITLES) as unknown) as Record<
+            string,
+            string
+          >
+        ),
+        updatedByUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(cfgRef, fullCreate);
+    } else {
+      await updateDoc(cfgRef, stripUndefined(patchFields));
+    }
+    return Date.now();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, cfgPath);
+  }
+}
+
+export async function savePlaylistInFirestore(songs: PlaylistItem[], user: User): Promise<number> {
+  const uid = toValidDocId(user.uid, 'admin');
+  const plPath = 'playlists/webMusic';
+  const plRef = doc(db, 'playlists', 'webMusic');
+  try {
+    const existingSnap = await getDocPreferServer(plRef);
+    const mutablePl = {
+      songs: sanitizeSongsForFirestore(songs),
+      updatedByUid: uid,
+      updatedAt: serverTimestamp(),
+    };
+    if (!existingSnap.exists()) {
       await setDoc(plRef, { ...mutablePl, createdAt: serverTimestamp() });
     } else {
       await updateDoc(plRef, mutablePl);
     }
+    return Date.now();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, plPath);
   }
+}
 
-  // 3. Sync characters collection
-  await syncCollectionDocs(
-    'characters',
-    payload.characters,
-    (c) => toValidDocId(c.id, 'char'),
-    (c, docId) =>
-      stripUndefined({
+/**
+ * Directly upsert a single Character document after reading latest server state first
+ * so server likes and visitor comments are NEVER overwritten by stale client memory.
+ */
+export async function upsertCharacterInFirestore(char: Character, user: User): Promise<number> {
+  const uid = toValidDocId(user.uid, 'admin');
+  const docId = toValidDocId(char.id, 'char');
+  const path = `characters/${docId}`;
+  const ref = doc(db, 'characters', docId);
+
+  try {
+    const existingSnap = await getDocPreferServer(ref);
+    if (!existingSnap.exists()) {
+      const createPayload = stripUndefined({
         id: docId,
-        name: clampStr(c.name, 120) || 'Nhân vật',
-        tags: (c.tags || []).slice(0, 20).map((t) => clampStr(t, 100)),
-        description: c.description !== undefined ? clampStr(c.description, 2000) : undefined,
-        adminNote: c.adminNote !== undefined ? clampStr(c.adminNote, 300) : undefined,
-        imageUrl: c.imageUrl !== undefined ? clampStr(c.imageUrl, 600000) : undefined,
-        googleAiUrl: c.googleAiUrl !== undefined ? clampStr(c.googleAiUrl, 1000) : undefined,
-        storyUrl: c.storyUrl !== undefined ? clampStr(c.storyUrl, 1000) : undefined,
-        story: clampStr(c.story, 40000),
-        likes: Math.max(0, Math.floor(Number(c.likes) || 0)),
-        comments: sanitizeCommentsForFirestore(c.comments),
+        name: clampStr(char.name, 120) || 'Nhân vật',
+        tags: (char.tags || []).slice(0, 20).map((t) => clampStr(t, 100)),
+        description: char.description ? clampStr(char.description, 2000) : undefined,
+        adminNote: char.adminNote ? clampStr(char.adminNote, 300) : undefined,
+        imageUrl: char.imageUrl ? clampStr(char.imageUrl, 600000) : undefined,
+        googleAiUrl: char.googleAiUrl ? clampStr(char.googleAiUrl, 1000) : undefined,
+        storyUrl: char.storyUrl ? clampStr(char.storyUrl, 1000) : undefined,
+        story: clampStr(char.story, 40000),
+        likes: Math.max(0, Math.floor(Number(char.likes) || 0)),
+        comments: sanitizeCommentsForFirestore(char.comments),
         isPublic: true,
-        clientCreatedAt: typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
+        authorUid: uid,
+        clientCreatedAt: typeof char.createdAt === 'number' ? char.createdAt : Date.now(),
+        createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      }),
-    uid
-  );
-
-  // 4. Sync roleplayScenarios collection
-  await syncCollectionDocs(
-    'roleplayScenarios',
-    payload.roleplayScenarios,
-    (s) => toValidDocId(s.id, 'rp'),
-    (s, docId) =>
-      stripUndefined({
-        id: docId,
-        title: clampStr(s.title, 200) || 'Kịch bản',
-        prompt: clampStr(s.prompt, 5000) || '...',
-        mood: s.mood !== undefined ? clampStr(s.mood, 120) : undefined,
+      });
+      await setDoc(ref, createPayload);
+    } else {
+      const existingData = existingSnap.data() as Record<string, unknown>;
+      const serverLikes =
+        typeof existingData.likes === 'number' ? Math.max(0, Math.floor(existingData.likes)) : 0;
+      const serverComments = Array.isArray(existingData.comments)
+        ? (existingData.comments as CommentItem[])
+        : [];
+      const mergedComments = sanitizeCommentsForFirestore(
+        mergeCommentsById(serverComments, char.comments || [])
+      );
+      const updatePayload = stripUndefined({
+        name: clampStr(char.name, 120) || 'Nhân vật',
+        tags: (char.tags || []).slice(0, 20).map((t) => clampStr(t, 100)),
+        description: clampStr(char.description || '', 2000),
+        adminNote: clampStr(char.adminNote || '', 300),
+        imageUrl: clampStr(char.imageUrl || '', 600000),
+        googleAiUrl: clampStr(char.googleAiUrl || '', 1000),
+        storyUrl: clampStr(char.storyUrl || '', 1000),
+        story: clampStr(char.story, 40000),
+        likes: Math.max(serverLikes, Math.max(0, Math.floor(Number(char.likes) || 0))),
+        comments: mergedComments,
         isPublic: true,
-        clientCreatedAt: typeof s.createdAt === 'number' ? s.createdAt : Date.now(),
+        clientCreatedAt: typeof char.createdAt === 'number' ? char.createdAt : Date.now(),
         updatedAt: serverTimestamp(),
-      }),
-    uid
-  );
+      });
+      await updateDoc(ref, updatePayload);
+    }
+    return Date.now();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
 
-  // 5. Sync characterNotes collection
-  await syncCollectionDocs(
-    'characterNotes',
-    payload.characterNotes,
-    (n) => toValidDocId(n.id, 'note'),
-    (n, docId) =>
-      stripUndefined({
-        id: docId,
-        characterId: toValidDocId(n.characterId, 'char'),
-        characterName: clampStr(n.characterName, 120) || 'Nhân vật',
-        topic:
-          n.topic === 'lore' || n.topic === 'daily' || n.topic === 'funfact' ? n.topic : undefined,
-        title: clampStr(n.title, 200) || 'Ghi chú',
-        content: clampStr(n.content, 15000) || '...',
-        imageUrl: n.imageUrl !== undefined ? clampStr(n.imageUrl, 600000) : undefined,
+export async function deleteCharacterInFirestore(charId: string): Promise<void> {
+  const docId = toValidDocId(charId, 'char');
+  const path = `characters/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'characters', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function upsertScenarioInFirestore(
+  scenario: RoleplayScenario,
+  user: User
+): Promise<number> {
+  const uid = toValidDocId(user.uid, 'admin');
+  const docId = toValidDocId(scenario.id, 'rp');
+  const path = `roleplayScenarios/${docId}`;
+  const ref = doc(db, 'roleplayScenarios', docId);
+  try {
+    const existingSnap = await getDocPreferServer(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(
+        ref,
+        stripUndefined({
+          id: docId,
+          title: clampStr(scenario.title, 200) || 'Kịch bản',
+          prompt: clampStr(scenario.prompt, 5000) || '...',
+          mood: scenario.mood ? clampStr(scenario.mood, 120) : undefined,
+          isPublic: true,
+          authorUid: uid,
+          clientCreatedAt: typeof scenario.createdAt === 'number' ? scenario.createdAt : Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } else {
+      await updateDoc(ref, {
+        title: clampStr(scenario.title, 200) || 'Kịch bản',
+        prompt: clampStr(scenario.prompt, 5000) || '...',
+        mood: clampStr(scenario.mood || '', 120),
         isPublic: true,
-        clientCreatedAt: typeof n.createdAt === 'number' ? n.createdAt : Date.now(),
+        clientCreatedAt: typeof scenario.createdAt === 'number' ? scenario.createdAt : Date.now(),
         updatedAt: serverTimestamp(),
-      }),
-    uid
+      });
+    }
+    return Date.now();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteScenarioFromFirestore(id: string): Promise<void> {
+  const docId = toValidDocId(id, 'rp');
+  const path = `roleplayScenarios/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'roleplayScenarios', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function upsertCharacterNoteInFirestore(
+  note: CharacterNote,
+  user: User
+): Promise<number> {
+  const uid = toValidDocId(user.uid, 'admin');
+  const docId = toValidDocId(note.id, 'note');
+  const path = `characterNotes/${docId}`;
+  const ref = doc(db, 'characterNotes', docId);
+  try {
+    const existingSnap = await getDocPreferServer(ref);
+    const safeTopic =
+      note.topic === 'lore' || note.topic === 'daily' || note.topic === 'funfact'
+        ? note.topic
+        : undefined;
+    if (!existingSnap.exists()) {
+      await setDoc(
+        ref,
+        stripUndefined({
+          id: docId,
+          characterId: toValidDocId(note.characterId, 'char'),
+          characterName: clampStr(note.characterName, 120) || 'Nhân vật',
+          topic: safeTopic,
+          title: clampStr(note.title, 200) || 'Ghi chú',
+          content: clampStr(note.content, 15000) || '...',
+          imageUrl: note.imageUrl ? clampStr(note.imageUrl, 600000) : undefined,
+          isPublic: true,
+          authorUid: uid,
+          clientCreatedAt: typeof note.createdAt === 'number' ? note.createdAt : Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } else {
+      await updateDoc(
+        ref,
+        stripUndefined({
+          characterId: toValidDocId(note.characterId, 'char'),
+          characterName: clampStr(note.characterName, 120) || 'Nhân vật',
+          topic: safeTopic,
+          title: clampStr(note.title, 200) || 'Ghi chú',
+          content: clampStr(note.content, 15000) || '...',
+          imageUrl: clampStr(note.imageUrl || '', 600000),
+          isPublic: true,
+          clientCreatedAt: typeof note.createdAt === 'number' ? note.createdAt : Date.now(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+    return Date.now();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCharacterNoteFromFirestore(id: string): Promise<void> {
+  const docId = toValidDocId(id, 'note');
+  const path = `characterNotes/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'characterNotes', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function upsertArtworkInFirestore(art: Artwork, user: User): Promise<number> {
+  const uid = toValidDocId(user.uid, 'admin');
+  const docId = toValidDocId(art.id, 'art');
+  const path = `artworks/${docId}`;
+  const ref = doc(db, 'artworks', docId);
+  try {
+    const existingSnap = await getDocPreferServer(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(
+        ref,
+        stripUndefined({
+          id: docId,
+          characterName: clampStr(art.characterName, 120) || 'Nhân vật',
+          artistName: clampStr(art.artistName, 120) || 'Họa sĩ',
+          imageDataUrl: clampStr(art.imageDataUrl, 700000) || 'about:blank',
+          note: art.note ? clampStr(art.note, 1000) : undefined,
+          tags: (art.tags || []).slice(0, 15).map((t) => clampStr(t, 100)),
+          status: art.status === 'pending' ? 'pending' : 'approved',
+          authorUid: uid,
+          clientCreatedAt: typeof art.createdAt === 'number' ? art.createdAt : Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } else {
+      await updateDoc(ref, {
+        characterName: clampStr(art.characterName, 120) || 'Nhân vật',
+        artistName: clampStr(art.artistName, 120) || 'Họa sĩ',
+        imageDataUrl: clampStr(art.imageDataUrl, 700000) || 'about:blank',
+        note: clampStr(art.note || '', 1000),
+        tags: (art.tags || []).slice(0, 15).map((t) => clampStr(t, 100)),
+        status: art.status === 'pending' ? 'pending' : 'approved',
+        clientCreatedAt: typeof art.createdAt === 'number' ? art.createdAt : Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return Date.now();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteArtworkFromFirestore(id: string): Promise<void> {
+  const docId = toValidDocId(id, 'art');
+  const path = `artworks/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'artworks', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Flush ONLY pending offline/local changes & deletions to Firestore without touching
+ * or deleting any other documents added by other devices.
+ */
+export async function flushPendingSyncToFirestore(
+  payload: AquariumSyncPayload,
+  pending: PendingSyncState,
+  user: User
+): Promise<number> {
+  // 1. Config fields
+  if (pending.dirtyConfigKeys.length > 0) {
+    const partial: AquariumConfigPartial = {};
+    for (const key of pending.dirtyConfigKeys as PendingConfigKey[]) {
+      if (key === 'announcement') partial.announcement = payload.announcement;
+      else if (key === 'announcementHistory') partial.announcementHistory = payload.announcementHistory;
+      else if (key === 'defaultTags') partial.defaultTags = payload.defaultTags;
+      else if (key === 'connectLinks') partial.connectLinks = payload.connectLinks;
+      else if (key === 'partners') partial.partners = payload.partners;
+      else if (key === 'siteTitles') partial.siteTitles = payload.siteTitles;
+    }
+    await saveAquariumConfigInFirestore(partial, user, payload);
+  }
+
+  // 2. Playlist
+  if (pending.playlistDirty && payload.webMusic.length > 0) {
+    await savePlaylistInFirestore(payload.webMusic, user);
+  }
+
+  // 3. Pending Characters (upsert) & Deleted Characters
+  const charMap = new Map(payload.characters.map((c) => [c.id, c]));
+  for (const id of pending.characterIds) {
+    const c = charMap.get(id);
+    if (c) await upsertCharacterInFirestore(c, user);
+  }
+  for (const id of pending.deletedCharacterIds) {
+    await deleteCharacterInFirestore(id);
+  }
+
+  // 4. Scenarios
+  const rpMap = new Map(payload.roleplayScenarios.map((s) => [s.id, s]));
+  for (const id of pending.scenarioIds) {
+    const s = rpMap.get(id);
+    if (s) await upsertScenarioInFirestore(s, user);
+  }
+  for (const id of pending.deletedScenarioIds) {
+    await deleteScenarioFromFirestore(id);
+  }
+
+  // 5. Character Notes
+  const noteMap = new Map(payload.characterNotes.map((n) => [n.id, n]));
+  for (const id of pending.noteIds) {
+    const n = noteMap.get(id);
+    if (n) await upsertCharacterNoteInFirestore(n, user);
+  }
+  for (const id of pending.deletedNoteIds) {
+    await deleteCharacterNoteFromFirestore(id);
+  }
+
+  // 6. Artworks
+  const artMap = new Map(payload.artworks.map((a) => [a.id, a]));
+  for (const id of pending.artworkIds) {
+    const a = artMap.get(id);
+    if (a) await upsertArtworkInFirestore(a, user);
+  }
+  for (const id of pending.deletedArtworkIds) {
+    await deleteArtworkFromFirestore(id);
+  }
+
+  // 7. Ideas (deleted or new)
+  for (const id of pending.deletedIdeaIds) {
+    await deleteIdeaFromFirestore(id, true);
+  }
+
+  return Date.now();
+}
+
+/**
+ * Non-destructive full push: upserts local config, playlist & items after reading latest
+ * Firestore state first, WITHOUT deleting any documents on Firestore created on other devices.
+ */
+export async function pushAquariumToFirestore(
+  payload: AquariumSyncPayload,
+  user: User
+): Promise<number> {
+  await saveAquariumConfigInFirestore(
+    {
+      announcement: payload.announcement,
+      announcementHistory: payload.announcementHistory,
+      defaultTags: payload.defaultTags,
+      connectLinks: payload.connectLinks,
+      partners: payload.partners,
+      siteTitles: payload.siteTitles,
+    },
+    user,
+    payload
   );
 
-  // 6. Sync artworks collection
-  await syncCollectionDocs(
-    'artworks',
-    payload.artworks,
-    (a) => toValidDocId(a.id, 'art'),
-    (a, docId) =>
-      stripUndefined({
-        id: docId,
-        characterName: clampStr(a.characterName, 120) || 'Nhân vật',
-        artistName: clampStr(a.artistName, 120) || 'Họa sĩ',
-        imageDataUrl: clampStr(a.imageDataUrl, 700000) || 'about:blank',
-        note: a.note !== undefined ? clampStr(a.note, 1000) : undefined,
-        tags: (a.tags || []).slice(0, 15).map((t) => clampStr(t, 100)),
-        status: a.status === 'pending' ? 'pending' : 'approved',
-        clientCreatedAt: typeof a.createdAt === 'number' ? a.createdAt : Date.now(),
-        updatedAt: serverTimestamp(),
-      }),
-    uid
-  );
+  if (payload.webMusic.length > 0) {
+    await savePlaylistInFirestore(payload.webMusic, user);
+  }
 
-  // 7. Sync submittedIdeas (create missing, update likes/adminComments, delete removed)
+  for (const char of payload.characters) {
+    await upsertCharacterInFirestore(char, user);
+  }
+
+  for (const scenario of payload.roleplayScenarios) {
+    await upsertScenarioInFirestore(scenario, user);
+  }
+
+  for (const note of payload.characterNotes) {
+    await upsertCharacterNoteInFirestore(note, user);
+  }
+
+  for (const art of payload.artworks) {
+    await upsertArtworkInFirestore(art, user);
+  }
+
+  const uid = toValidDocId(user.uid, 'admin');
   const ideasColPath = 'submittedIdeas';
   try {
-    const existingIdeas = await getDocs(collection(db, ideasColPath));
-    const existingIds = new Set<string>();
-    existingIdeas.forEach((d) => existingIds.add(d.id));
-    const targetIds = new Set<string>();
     for (const idea of payload.submittedIdeas) {
       const docId = toValidDocId(idea.id, 'idea');
-      targetIds.add(docId);
       const ref = doc(db, ideasColPath, docId);
+      const existingSnap = await getDocPreferServer(ref);
       const safeLikes = Math.max(0, Math.floor(Number(idea.likes) || 0));
-      const safeComments = sanitizeCommentsForFirestore(idea.adminComments || []);
-      if (!existingIds.has(docId)) {
+      if (!existingSnap.exists()) {
+        const safeComments = sanitizeCommentsForFirestore(idea.adminComments || []);
         await setDoc(
           ref,
           stripUndefined({
@@ -832,16 +1209,20 @@ export async function pushAquariumToFirestore(
           })
         );
       } else {
+        const existingData = existingSnap.data() as Record<string, unknown>;
+        const serverLikes =
+          typeof existingData.likes === 'number' ? Math.max(0, Math.floor(existingData.likes)) : 0;
+        const serverComments = Array.isArray(existingData.adminComments)
+          ? (existingData.adminComments as CommentItem[])
+          : [];
+        const mergedComments = sanitizeCommentsForFirestore(
+          mergeCommentsById(serverComments, idea.adminComments || [])
+        );
         await updateDoc(ref, {
-          likes: safeLikes,
-          adminComments: safeComments,
+          likes: Math.max(serverLikes, safeLikes),
+          adminComments: mergedComments,
           updatedAt: serverTimestamp(),
         });
-      }
-    }
-    for (const existingId of existingIds) {
-      if (!targetIds.has(existingId)) {
-        await deleteDoc(doc(db, ideasColPath, existingId));
       }
     }
   } catch (error) {
@@ -849,53 +1230,6 @@ export async function pushAquariumToFirestore(
   }
 
   return Date.now();
-}
-
-async function syncCollectionDocs<T>(
-  collectionName: string,
-  items: T[],
-  getId: (item: T) => string,
-  toMutablePayload: (item: T, docId: string) => Record<string, unknown>,
-  uid: string
-): Promise<void> {
-  let existingIds = new Set<string>();
-  try {
-    const snap = await getDocs(collection(db, collectionName));
-    snap.forEach((d) => existingIds.add(d.id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, collectionName);
-  }
-
-  const targetIds = new Set<string>();
-  for (const item of items) {
-    const docId = getId(item);
-    targetIds.add(docId);
-    const ref = doc(db, collectionName, docId);
-    const mutableData = toMutablePayload(item, docId);
-    try {
-      if (!existingIds.has(docId)) {
-        await setDoc(ref, {
-          ...mutableData,
-          authorUid: uid,
-          createdAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(ref, mutableData as Record<string, FieldValue | Partial<unknown> | undefined>);
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `${collectionName}/${docId}`);
-    }
-  }
-
-  for (const existingId of existingIds) {
-    if (!targetIds.has(existingId)) {
-      try {
-        await deleteDoc(doc(db, collectionName, existingId));
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `${collectionName}/${existingId}`);
-      }
-    }
-  }
 }
 
 export interface FirestoreLikeResult {
@@ -916,7 +1250,7 @@ export async function fetchUserLikedCharacterIdsFromFirestore(
       const docId = toValidDocId(char.id, 'char');
       const receiptRef = doc(db, 'characters', docId, 'likes', uid);
       try {
-        const snap = await getDoc(receiptRef);
+        const snap = await getDocPreferServer(receiptRef);
         if (snap.exists()) {
           likedIds.push(char.id);
         }
@@ -940,7 +1274,10 @@ export async function likeCharacterInFirestore(
   const receiptRef = doc(db, 'characters', docId, 'likes', uid);
   const path = `characters/${docId}`;
   try {
-    const [charSnap, receiptSnap] = await Promise.all([getDoc(charRef), getDoc(receiptRef)]);
+    const [charSnap, receiptSnap] = await Promise.all([
+      getDocPreferServer(charRef),
+      getDocPreferServer(receiptRef),
+    ]);
     if (!charSnap.exists()) return { ok: false, liked: desiredLiked };
     const currentLikes = Math.max(0, Math.floor(Number(charSnap.data()?.likes) || 0));
     const hasReceipt = receiptSnap.exists();
@@ -977,9 +1314,17 @@ export async function commentCharacterInFirestore(
   if (!user || !user.emailVerified) return;
   const docId = toValidDocId(character.id, 'char');
   const path = `characters/${docId}`;
-  const updatedComments = sanitizeCommentsForFirestore([...(character.comments || []), newComment]);
+  const charRef = doc(db, 'characters', docId);
   try {
-    await updateDoc(doc(db, 'characters', docId), {
+    const snap = await getDocPreferServer(charRef);
+    const serverComments =
+      snap.exists() && Array.isArray(snap.data()?.comments)
+        ? (snap.data()?.comments as CommentItem[])
+        : character.comments || [];
+    const updatedComments = sanitizeCommentsForFirestore(
+      mergeCommentsById(serverComments, [newComment])
+    );
+    await updateDoc(charRef, {
       comments: updatedComments,
       updatedAt: serverTimestamp(),
     });
@@ -990,17 +1335,25 @@ export async function commentCharacterInFirestore(
 
 export async function updateCharacterAdminNoteInFirestore(
   charId: string,
-  adminNote: string
+  adminNote: string,
+  fallbackChar?: Character,
+  isAdminAuthorized?: boolean
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  if (!user || !user.emailVerified || (!isAdminAuthorized && !isFirebaseAdminUser(user))) return;
   const docId = toValidDocId(charId, 'char');
   const path = `characters/${docId}`;
+  const ref = doc(db, 'characters', docId);
   try {
-    await updateDoc(doc(db, 'characters', docId), {
-      adminNote: clampStr(adminNote.trim(), 300),
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDocPreferServer(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        adminNote: clampStr(adminNote.trim(), 300),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (fallbackChar) {
+      await upsertCharacterInFirestore({ ...fallbackChar, adminNote: adminNote.trim() }, user);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1009,18 +1362,29 @@ export async function updateCharacterAdminNoteInFirestore(
 export async function updateCharacterCopyInFirestore(
   charId: string,
   description: string,
-  adminNote: string
+  adminNote: string,
+  fallbackChar?: Character,
+  isAdminAuthorized?: boolean
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  if (!user || !user.emailVerified || (!isAdminAuthorized && !isFirebaseAdminUser(user))) return;
   const docId = toValidDocId(charId, 'char');
   const path = `characters/${docId}`;
+  const ref = doc(db, 'characters', docId);
   try {
-    await updateDoc(doc(db, 'characters', docId), {
-      description: clampStr(description.trim(), 2000),
-      adminNote: clampStr(adminNote.trim(), 300),
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDocPreferServer(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        description: clampStr(description.trim(), 2000),
+        adminNote: clampStr(adminNote.trim(), 300),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (fallbackChar) {
+      await upsertCharacterInFirestore(
+        { ...fallbackChar, description: description.trim(), adminNote: adminNote.trim() },
+        user
+      );
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1068,6 +1432,7 @@ export async function submitIdeaToFirestore(idea: IdeaSubmission): Promise<void>
         title: clampStr(idea.title, 200) || 'Ý tưởng',
         content: clampStr(idea.content, 5000) || '...',
         author: idea.author !== undefined ? clampStr(idea.author, 120) : undefined,
+        postcardStyle: idea.postcardStyle,
         likes: 0,
         adminComments: [],
         isPublic: true,
@@ -1094,7 +1459,10 @@ export async function likeIdeaInFirestore(
   const receiptRef = doc(db, 'submittedIdeas', docId, 'likes', uid);
   const path = `submittedIdeas/${docId}`;
   try {
-    const [ideaSnap, receiptSnap] = await Promise.all([getDoc(ideaRef), getDoc(receiptRef)]);
+    const [ideaSnap, receiptSnap] = await Promise.all([
+      getDocPreferServer(ideaRef),
+      getDocPreferServer(receiptRef),
+    ]);
     if (!ideaSnap.exists()) return false;
     const currentLikes = Math.max(0, Math.floor(Number(ideaSnap.data()?.likes) || 0));
     const hasReceipt = receiptSnap.exists();
@@ -1123,15 +1491,46 @@ export async function likeIdeaInFirestore(
 
 export async function commentIdeaInFirestore(
   idea: IdeaSubmission,
-  newComment: CommentItem
+  newComment: CommentItem,
+  isAdminAuthorized?: boolean
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  if (!user || !user.emailVerified || (!isAdminAuthorized && !isFirebaseAdminUser(user))) return;
   const docId = toValidDocId(idea.id, 'idea');
   const path = `submittedIdeas/${docId}`;
-  const updatedComments = sanitizeCommentsForFirestore([...(idea.adminComments || []), newComment]);
+  const ref = doc(db, 'submittedIdeas', docId);
   try {
-    await updateDoc(doc(db, 'submittedIdeas', docId), {
+    const snap = await getDocPreferServer(ref);
+    if (!snap.exists()) {
+      const uid = toValidDocId(user.uid, 'admin');
+      await setDoc(
+        ref,
+        stripUndefined({
+          id: docId,
+          title: clampStr(idea.title, 200) || 'Ý tưởng',
+          content: clampStr(idea.content, 5000) || '...',
+          author: idea.author ? clampStr(idea.author, 120) : undefined,
+          postcardStyle: idea.postcardStyle,
+          likes: Math.max(0, Math.floor(Number(idea.likes) || 0)),
+          adminComments: sanitizeCommentsForFirestore(
+            mergeCommentsById(idea.adminComments || [], [newComment])
+          ),
+          isPublic: true,
+          authorUid: uid,
+          clientCreatedAt: idea.createdAt || Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      return;
+    }
+    const serverComments = Array.isArray(snap.data()?.adminComments)
+      ? (snap.data()?.adminComments as CommentItem[])
+      : idea.adminComments || [];
+    const updatedComments = sanitizeCommentsForFirestore(
+      mergeCommentsById(serverComments, [newComment])
+    );
+    await updateDoc(ref, {
       adminComments: updatedComments,
       updatedAt: serverTimestamp(),
     });
@@ -1140,9 +1539,12 @@ export async function commentIdeaInFirestore(
   }
 }
 
-export async function deleteIdeaFromFirestore(id: string): Promise<void> {
+export async function deleteIdeaFromFirestore(
+  id: string,
+  isAdminAuthorized?: boolean
+): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || !isFirebaseAdminUser(user)) return;
+  if (!user || !user.emailVerified || (!isAdminAuthorized && !isFirebaseAdminUser(user))) return;
   const docId = toValidDocId(id, 'idea');
   const path = `submittedIdeas/${docId}`;
   try {

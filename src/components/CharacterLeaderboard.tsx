@@ -2,7 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { Crown, Heart } from 'lucide-react';
 import { Character, SiteTitles } from '../types';
 import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
-import { splitMostLovedRows } from '../utils/logic';
+import {
+  getMostLovedExtraNameSizeClass,
+  getMostLovedNameSizeClass,
+  splitMostLovedRows,
+} from '../utils/logic';
 import { EditableTitle } from './EditableTitle';
 
 interface CharacterLeaderboardProps {
@@ -341,14 +345,14 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
         key={char.id}
         data-testid={`podium-rank-${rank}`}
         data-character-id={char.id}
-        className={`flex flex-col items-center text-center gap-0.5 relative z-10 transition-transform duration-200 hover:-translate-y-0.5 ${offsetClass}`}
+        className={`min-w-0 w-full flex flex-col items-center text-center gap-0.5 relative z-10 transition-transform duration-200 hover:-translate-y-0.5 ${offsetClass}`}
       >
-        {/* Tiny rank number + Wiiiish-stylized curly character name (NO avatar) */}
+        {/* Tiny rank number + Wiiiish-stylized curly character name (NO avatar, NEVER truncated) */}
         <button
           type="button"
           onClick={() => onSelectCharacter(char)}
           aria-label={`Xem hồ sơ ${char.name} (hạng ${rank})`}
-          className="group inline-flex items-center justify-center gap-[1px] sm:gap-1 max-w-full px-0.5 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244978]"
+          className="group inline-flex items-center justify-center gap-[1px] sm:gap-1 min-w-0 max-w-full px-0.5 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244978]"
         >
           <span
             aria-label={`Hạng ${rank}`}
@@ -363,10 +367,15 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
 
           <h3
             title={char.name}
-            className={`font-wiiiish font-normal text-[#255799] group-hover:text-[#183E73] truncate leading-[1.28] py-0.5 transition-colors ${
-              isTopRow ? 'text-[10.5px] sm:text-[15.5px]' : 'text-[9.2px] sm:text-[14px]'
-            }`}
-            style={WIIIISH_NAME_HALO}
+            className={`font-wiiiish font-normal text-[#255799] group-hover:text-[#183E73] min-w-0 max-w-full whitespace-normal break-words text-center leading-[1.2] py-0.5 transition-colors ${getMostLovedNameSizeClass(
+              char.name,
+              isTopRow
+            )}`}
+            style={{
+              ...WIIIISH_NAME_HALO,
+              overflowWrap: 'anywhere',
+              wordBreak: 'break-word',
+            }}
           >
             {char.name}
           </h3>
@@ -407,9 +416,7 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
       id="character-leaderboard-section"
       data-testid="character-leaderboard"
       aria-label="Most Loved — Bảng xếp hạng nhân vật"
-      className={`rounded-[22px] sm:rounded-[26px] most-loved-ocean-bg lineless-card relative overflow-hidden max-w-[600px] mx-auto w-full px-2 sm:px-5 py-2 sm:py-3.5 flex flex-col justify-center ${
-        extra.length > 0 ? 'min-h-[210px] sm:min-h-[340px]' : 'aspect-[16/9]'
-      }`}
+      className="rounded-[22px] sm:rounded-[26px] most-loved-ocean-bg lineless-card relative overflow-hidden max-w-[600px] mx-auto w-full px-2 sm:px-5 py-2.5 sm:py-4 flex flex-col justify-center min-h-[210px] sm:min-h-[338px]"
     >
       {/* Crisp original-aspect 1200x675 cat-ear pastel blue image (no blur, no cloudy overlay) */}
       <img
@@ -547,7 +554,7 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
               </div>
               <div
                 data-testid="leaderboard-rest-list"
-                className="max-h-[64px] overflow-y-auto pr-1 flex flex-wrap justify-center gap-1.5 overscroll-contain"
+                className="max-h-[112px] overflow-y-auto pr-1 flex flex-wrap justify-center gap-1.5 overscroll-contain"
               >
                 {extra.map((char, idx) => {
                   const rank = idx + 8;
@@ -560,18 +567,26 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
                       key={char.id}
                       data-testid={`leaderboard-row-${rank}`}
                       data-character-id={char.id}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#FFFDF9]/95 px-2 py-0.5 shadow-2xs"
+                      className="inline-flex items-center gap-1.5 max-w-full rounded-2xl bg-[#FFFDF9]/95 px-2.5 py-1 shadow-2xs"
                     >
                       <button
                         type="button"
                         onClick={() => onSelectCharacter(char)}
                         aria-label={`Hạng ${rank}: ${char.name}`}
-                        className="inline-flex items-center gap-1 cursor-pointer group"
+                        className="inline-flex items-center gap-1 min-w-0 max-w-full text-left cursor-pointer group"
                       >
-                        <span className="text-[9px] font-display font-extrabold text-[#1F477A] tabular-nums">
+                        <span className="text-[9px] font-display font-extrabold text-[#1F477A] tabular-nums shrink-0">
                           {rank}
                         </span>
-                        <span className="font-wiiiish text-[11px] sm:text-xs text-[#255799] max-w-[90px] truncate group-hover:text-[#183E73]">
+                        <span
+                          className={`font-wiiiish text-[#255799] min-w-0 max-w-full whitespace-normal break-words text-left leading-[1.2] group-hover:text-[#183E73] ${getMostLovedExtraNameSizeClass(
+                            char.name
+                          )}`}
+                          style={{
+                            overflowWrap: 'anywhere',
+                            wordBreak: 'break-word',
+                          }}
+                        >
                           {char.name}
                         </span>
                       </button>
@@ -585,7 +600,7 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
                             ? `Bỏ tim cho ${char.name} (${likesCount} tim)`
                             : `Thả tim cho ${char.name} (${likesCount} tim)`
                         }
-                        className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full text-[9px] font-display font-extrabold cursor-pointer active:scale-90 transition-transform ${
+                        className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full text-[9px] font-display font-extrabold shrink-0 cursor-pointer active:scale-90 transition-transform ${
                           isLiked ? 'text-[#1D5499]' : 'text-[#234E85]'
                         }`}
                       >

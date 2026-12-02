@@ -742,4 +742,141 @@ test('SITE_TITLE_GROUPS covers every DEFAULT_SITE_TITLES key cleanly within Fire
   assert.equal(merged.welcomeMainTitle, DEFAULT_SITE_TITLES.welcomeMainTitle);
 });
 
+test('getMostLovedNameSizeClass and getMostLovedExtraNameSizeClass scale smoothly across name lengths', async () => {
+  const { getMostLovedNameSizeClass, getMostLovedExtraNameSizeClass } = await import('./logic');
 
+  assert.equal(getMostLovedNameSizeClass('Seally', true), 'text-[10.5px] sm:text-[15.5px]');
+  assert.equal(getMostLovedNameSizeClass('Seally', false), 'text-[9.2px] sm:text-[14px]');
+
+  assert.equal(getMostLovedNameSizeClass('Công Chúa Biển Xanh', true), 'text-[9.5px] sm:text-[13px]');
+  assert.equal(getMostLovedNameSizeClass('Công Chúa Biển Xanh', false), 'text-[8.5px] sm:text-[11.5px]');
+
+  assert.equal(
+    getMostLovedNameSizeClass('Một Cái Tên Siêu Dài Trên Bảng Xếp Hạng', true),
+    'text-[8.5px] sm:text-[11px]'
+  );
+  assert.equal(
+    getMostLovedNameSizeClass('Một Cái Tên Siêu Dài Trên Bảng Xếp Hạng', false),
+    'text-[7.8px] sm:text-[9.8px]'
+  );
+
+  assert.equal(getMostLovedNameSizeClass('A'.repeat(55), true), 'text-[7.8px] sm:text-[9.8px]');
+  assert.equal(getMostLovedNameSizeClass('A'.repeat(55), false), 'text-[7.2px] sm:text-[8.8px]');
+
+  assert.equal(getMostLovedExtraNameSizeClass('Mochi'), 'text-[11px] sm:text-xs');
+  assert.equal(getMostLovedExtraNameSizeClass('Tên nhân vật dài vừa phải khoảng ba mươi ký tự'), 'text-[10px] sm:text-[11px]');
+  assert.equal(getMostLovedExtraNameSizeClass('B'.repeat(60)), 'text-[9.5px] sm:text-[10.5px]');
+});
+
+test('mergeCharactersForSync and mergeAquariumPayloadWithRemote preserve Firestore items and pending local changes without overwriting', async () => {
+  const {
+    createEmptyPendingSyncState,
+    normalizePendingSyncState,
+    hasAnyPendingSync,
+    mergeCommentsById,
+    mergeCharactersForSync,
+    mergeAquariumPayloadWithRemote,
+    DEFAULT_PARTNERS,
+  } = await import('./logic');
+  const { DEFAULT_SITE_TITLES } = await import('./titles');
+
+  const emptyPending = createEmptyPendingSyncState();
+  assert.equal(hasAnyPendingSync(emptyPending), false);
+
+  const normalized = normalizePendingSyncState({
+    characterIds: ['c_local', 'c_local', ' '],
+    deletedCharacterIds: ['c_del'],
+    dirtyConfigKeys: ['announcement', 'invalid_key', 'siteTitles'],
+    playlistDirty: true,
+  });
+  assert.deepEqual(normalized.characterIds, ['c_local']);
+  assert.deepEqual(normalized.deletedCharacterIds, ['c_del']);
+  assert.deepEqual(normalized.dirtyConfigKeys, ['announcement', 'siteTitles']);
+  assert.equal(normalized.playlistDirty, true);
+  assert.equal(hasAnyPendingSync(normalized), true);
+
+  const mergedComments = mergeCommentsById(
+    [{ id: 'cmt_1', author: 'A', content: 'Hi', createdAt: 100 }],
+    [
+      { id: 'cmt_1', author: 'A', content: 'Hi', createdAt: 100 },
+      { id: 'cmt_2', author: 'B', content: 'Nice', createdAt: 200 },
+    ]
+  );
+  assert.deepEqual(
+    mergedComments.map((c) => c.id),
+    ['cmt_1', 'cmt_2']
+  );
+
+  const makeChar = (id: string, name: string, likes: number, createdAt: number) => ({
+    id,
+    name,
+    tags: [],
+    story: '',
+    likes,
+    comments: [],
+    createdAt,
+  });
+
+  // Remote has c_remote_new (added on another device) + c_shared (liked on server to 15) + c_del (deleted locally)
+  // Local has stale c_stale_deleted (was deleted on another device), c_shared (local likes 4, pending edit), and c_local_new (pending)
+  const mergedChars = mergeCharactersForSync(
+    [
+      {
+        ...makeChar('c_shared', 'Old Server Name', 15, 200),
+        comments: [{ id: 'cmt_s', author: 'Visitor', content: 'Love!', createdAt: 50 }],
+      },
+      makeChar('c_remote_new', 'Mới Từ Thiết Bị Khác', 7, 300),
+      makeChar('c_del', 'Should Be Deleted', 2, 100),
+    ],
+    [
+      {
+        ...makeChar('c_shared', 'Updated Local Name', 4, 250),
+        comments: [{ id: 'cmt_l', author: 'Admin', content: 'Thanks!', createdAt: 80 }],
+      },
+      makeChar('c_local_new', 'Mới Thêm Cục Bộ', 0, 400),
+      makeChar('c_stale_deleted', 'Deleted Elsewhere', 1, 50),
+    ],
+    ['c_shared', 'c_local_new'],
+    ['c_del']
+  );
+
+  assert.deepEqual(
+    mergedChars.map((c) => c.id),
+    ['c_local_new', 'c_remote_new', 'c_shared']
+  );
+  const shared = mergedChars.find((c) => c.id === 'c_shared')!;
+  assert.equal(shared.name, 'Updated Local Name');
+  assert.equal(shared.likes, 15);
+  assert.equal(shared.comments.length, 2);
+
+  // Dirty announcement in local does NOT overwrite remote siteTitles/partners/playlist
+  const basePayload = {
+    characters: [],
+    defaultTags: ['remoteTag'],
+    roleplayScenarios: [],
+    characterNotes: [],
+    partners: DEFAULT_PARTNERS,
+    connectLinks: { facebook: 'https://fb.com/remote', discord: '', forms: '', ngl: '' },
+    webMusic: [{ id: 's1', title: 'Remote Song', url: '' }],
+    artworks: [],
+    submittedIdeas: [],
+    siteTitles: { ...DEFAULT_SITE_TITLES, welcomeMainTitle: 'Remote Title' },
+    announcement: 'Remote Announcement',
+    announcementHistory: [],
+  };
+  const localPayload = {
+    ...basePayload,
+    defaultTags: ['staleLocalTag'],
+    webMusic: [{ id: 's2', title: 'Stale Local Song', url: '' }],
+    siteTitles: { ...DEFAULT_SITE_TITLES, welcomeMainTitle: 'Stale Local Title' },
+    announcement: 'Pending Local Announcement',
+  };
+  const mergedPayload = mergeAquariumPayloadWithRemote(basePayload, localPayload, {
+    ...createEmptyPendingSyncState(),
+    dirtyConfigKeys: ['announcement'],
+  });
+  assert.equal(mergedPayload.announcement, 'Pending Local Announcement');
+  assert.equal(mergedPayload.siteTitles.welcomeMainTitle, 'Remote Title');
+  assert.deepEqual(mergedPayload.defaultTags, ['remoteTag']);
+  assert.equal(mergedPayload.webMusic[0].title, 'Remote Song');
+});
