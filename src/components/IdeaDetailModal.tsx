@@ -55,15 +55,17 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
   const [adminPasscodeInput, setAdminPasscodeInput] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [unlockNonce, setUnlockNonce] = useState(0);
 
   useEffect(() => {
-    if (!idea) return;
-    setCommentText('');
-    setCommentNotice(null);
     setShowAdminUnlock(false);
     setAdminPasscodeInput('');
     setUnlockError(null);
-  }, [idea?.id]);
+    setUnlockNonce((n) => n + 1);
+    if (!idea) return;
+    setCommentText('');
+    setCommentNotice(null);
+  }, [idea?.id, isAdminLoggedIn]);
 
   useEffect(() => {
     if (!idea) return;
@@ -85,12 +87,14 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
     window.setTimeout(() => setIsHeartPopping(false), 360);
   };
 
-  const handleUnlockSubmit = (e: React.FormEvent) => {
+  const handleUnlockSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (checkAdminPassword(adminPasscodeInput)) {
+      e.currentTarget.reset();
       setUnlockError(null);
       setAdminPasscodeInput('');
       setShowAdminUnlock(false);
+      setUnlockNonce((n) => n + 1);
       onAdminUnlock?.();
     } else {
       setUnlockError('Mật khẩu chủ web chưa đúng.');
@@ -355,17 +359,30 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
                     )}
                   </div>
                 ) : (
-                  <form onSubmit={handleUnlockSubmit} className="space-y-2">
+                  <form
+                    key={`idea-unlock-form-${unlockNonce}`}
+                    onSubmit={handleUnlockSubmit}
+                    autoComplete="off"
+                    className="space-y-2"
+                  >
                     {unlockError && (
                       <p className="text-[11px] font-body font-bold text-[#C93638]">{unlockError}</p>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
                       <input
+                        key={`idea-unlock-input-${unlockNonce}`}
+                        name={`idea_admin_pass_${unlockNonce}`}
                         type="password"
                         value={adminPasscodeInput}
                         onChange={(e) => setAdminPasscodeInput(e.target.value)}
                         placeholder="Nhập mật khẩu Admin..."
                         aria-label="Mật khẩu Admin để bình luận idea"
+                        autoComplete="new-password"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        data-bwignore="true"
+                        data-form-type="other"
+                        spellCheck={false}
                         className="flex-1 min-w-[160px] px-3 py-2 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
                         autoFocus
                       />
@@ -379,7 +396,9 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
                         type="button"
                         onClick={() => {
                           setShowAdminUnlock(false);
+                          setAdminPasscodeInput('');
                           setUnlockError(null);
+                          setUnlockNonce((n) => n + 1);
                         }}
                         className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#E8F5FC] text-[#5C3A2E] text-xs font-display font-bold cursor-pointer"
                       >

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Lock,
@@ -167,6 +167,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [loginFormNonce, setLoginFormNonce] = useState(0);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<AdminDashboardTab>(initialTab);
 
   // Music search
@@ -211,6 +213,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [headerSyncNotice, setHeaderSyncNotice] = useState<string | null>(null);
 
+  const clearAdminPasswordState = () => {
+    setPasswordInput('');
+    setShowPassword(false);
+    setAuthError(null);
+    if (passwordInputRef.current) {
+      passwordInputRef.current.value = '';
+    }
+    setLoginFormNonce((n) => n + 1);
+  };
+
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
@@ -218,9 +230,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setTitlesSavedNotice(null);
       setSyncNotice(null);
       setPartnerFeedback(null);
-      setAuthError(null);
     }
-  }, [isOpen, initialTab]);
+    clearAdminPasswordState();
+  }, [isOpen, initialTab, isAdminLoggedIn]);
 
   useEffect(() => {
     if (isOpen) {
@@ -250,15 +262,26 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const pendingArtworks = artworks.filter((a) => a.status === 'pending');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (checkAdminPassword(passwordInput)) {
+      e.currentTarget.reset();
+      clearAdminPasswordState();
       onLoginSuccess();
-      setPasswordInput('');
-      setAuthError(null);
     } else {
       setAuthError('Mật khẩu chưa đúng rồi, thử lại nhé!');
     }
+  };
+
+  const handleAdminLogoutClick = () => {
+    clearAdminPasswordState();
+    onLogout();
+    onClose();
+  };
+
+  const handleAdminCloseClick = () => {
+    clearAdminPasswordState();
+    onClose();
   };
 
   const handleAddTag = (e: React.FormEvent) => {
@@ -561,10 +584,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <span>Lưu &amp; Đồng bộ</span>
                 </button>
                 <button
-                  onClick={() => {
-                    onLogout();
-                    onClose();
-                  }}
+                  type="button"
+                  onClick={handleAdminLogoutClick}
                   className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#FFF3CC] hover:bg-[#FFE885] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -573,7 +594,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </>
             )}
             <button
-              onClick={onClose}
+              type="button"
+              onClick={handleAdminCloseClick}
               aria-label="Đóng cửa sổ admin"
               className="w-11 h-11 sm:w-9 sm:h-9 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFE885] text-[#5C3A2E] flex items-center justify-center transition-colors cursor-pointer lineless-btn shrink-0"
             >
@@ -584,7 +606,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
         {/* Body */}
         {!isAdminLoggedIn ? (
-          <form onSubmit={handleLogin} className="space-y-4 py-2 px-1">
+          <form
+            key={`admin-login-form-${loginFormNonce}`}
+            onSubmit={handleLogin}
+            autoComplete="off"
+            className="space-y-4 py-2 px-1"
+          >
             <p className="text-xs font-handwriting text-center text-[#7A4B3A] leading-relaxed">
               Nhập mật khẩu quản trị để mở khóa Bảng Quản Trị Admin (Nhạc, Nhân vật, Tags, Roleplay, Sth about char, Partners, Duyệt tranh, Connect Me).
             </p>
@@ -597,15 +624,28 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-body font-bold mb-1.5 text-[#5C3A2E]">
+              <label
+                htmlFor={`admin_passcode_${loginFormNonce}`}
+                className="block text-xs font-body font-bold mb-1.5 text-[#5C3A2E]"
+              >
                 Mật khẩu Admin
               </label>
               <div className="relative">
                 <input
+                  ref={passwordInputRef}
+                  key={`admin-password-input-${loginFormNonce}`}
+                  id={`admin_passcode_${loginFormNonce}`}
+                  name={`admin_passcode_${loginFormNonce}`}
                   type={showPassword ? 'text' : 'password'}
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="••••••"
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  spellCheck={false}
                   autoFocus
                   className="w-full pl-4 pr-10 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs font-body text-[#5C3A2E] outline-none lineless-btn focus:ring-2 focus:ring-[#8ECAE6]"
                 />
