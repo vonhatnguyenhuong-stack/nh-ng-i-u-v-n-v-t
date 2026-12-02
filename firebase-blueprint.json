@@ -91,7 +91,7 @@
         },
         "siteTitles": {
           "type": "object",
-          "description": "Editable storefront UI headings map."
+          "description": "Editable storefront UI headings map (up to 300 keys)."
         },
         "updatedByUid": {
           "type": "string",

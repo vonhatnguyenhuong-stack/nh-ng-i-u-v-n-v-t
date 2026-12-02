@@ -12,9 +12,11 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { PlaylistItem, CustomPlaylist, ThemeMode } from '../types';
+import { PlaylistItem, CustomPlaylist, SiteTitles, ThemeMode } from '../types';
+import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
 import { formatTime, hasValidPreview } from '../utils/logic';
 import { VictorianBotanicalFrame } from './VictorianBotanicalFrame';
+import { EditableTitle } from './EditableTitle';
 
 interface PlaylistModalProps {
   isOpen: boolean;
@@ -34,6 +36,9 @@ interface PlaylistModalProps {
   onOpenAdminPlaylist?: () => void;
   onDeleteSong?: (songId: string) => void;
   isAdminLoggedIn: boolean;
+  titles?: SiteTitles;
+  isEditMode?: boolean;
+  onUpdateTitle?: <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => void;
 }
 
 export const PlaylistModal: React.FC<PlaylistModalProps> = ({
@@ -53,7 +58,11 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
   onOpenAdminPlaylist,
   onDeleteSong,
   isAdminLoggedIn,
+  titles = DEFAULT_SITE_TITLES,
+  isEditMode = false,
+  onUpdateTitle,
 }) => {
+  const canEdit = Boolean(isEditMode && onUpdateTitle);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>('web_music');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -104,15 +113,25 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
               <Music className="w-4 h-4 text-[#5C3A2E]" />
             </span>
             <div>
-              <h2
-                id="playlist-modal-title"
+              <EditableTitle
+                as="h2"
+                value={titles.playlistModalTitleTemplate}
+                onSave={(val) => onUpdateTitle?.('playlistModalTitleTemplate', val)}
+                isEditable={canEdit}
+                editLabel="tiêu đề cửa sổ Kho Nhạc"
                 className="font-display font-bold text-lg sm:text-xl text-[#5C3A2E]"
-              >
-                🎵 Kho Nhạc Tiệm Cá ({webMusic.length} bài)
-              </h2>
-              <p className="text-[11px] font-handwriting font-semibold text-[#7A4B3A]">
-                Bản xem trước 30s audio chính thức · Nhấn để phát ngay
-              </p>
+                renderDisplay={(tmpl) => (
+                  <span id="playlist-modal-title">{formatCountText(tmpl, webMusic.length)}</span>
+                )}
+              />
+              <EditableTitle
+                as="p"
+                value={titles.playlistModalSubtitle}
+                onSave={(val) => onUpdateTitle?.('playlistModalSubtitle', val)}
+                isEditable={canEdit}
+                editLabel="phụ đề cửa sổ Kho Nhạc"
+                className="text-[11px] font-handwriting font-semibold text-[#7A4B3A]"
+              />
             </div>
           </div>
           <button
@@ -154,23 +173,32 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
             </div>
           )}
 
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A4B3A]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm tên bài hát hoặc ca sĩ (Laufey, Taylor Swift, Keshi...)"
-              className="w-full pl-10 pr-12 py-2.5 rounded-2xl text-xs font-body bg-[#FFFDF9] text-[#5C3A2E] outline-none lineless-btn focus:ring-2 focus:ring-[#8ECAE6]"
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A4B3A]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={titles.playlistSearchPlaceholder}
+                className="w-full pl-10 pr-12 py-2.5 rounded-2xl text-xs font-body bg-[#FFFDF9] text-[#5C3A2E] outline-none lineless-btn focus:ring-2 focus:ring-[#8ECAE6]"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-display font-bold text-[#367ADF] cursor-pointer"
+                >
+                  Xóa
+                </button>
+              )}
+            </div>
+            <EditableTitle
+              iconOnly
+              value={titles.playlistSearchPlaceholder}
+              onSave={(val) => onUpdateTitle?.('playlistSearchPlaceholder', val)}
+              isEditable={canEdit}
+              editLabel="placeholder tìm bài hát"
             />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-display font-bold text-[#367ADF] cursor-pointer"
-              >
-                Xóa
-              </button>
-            )}
           </div>
         </div>
 
@@ -207,7 +235,7 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
 
                 <div className="min-w-0 ml-1">
                   <div className="text-[10px] font-display font-bold uppercase text-[#367ADF]">
-                    Đang phát · {hasValidPreview(currentSong) ? '30s Preview' : 'Đang tìm preview'}
+                    Đang phát · {hasValidPreview(currentSong) ? titles.playlistPreviewBadge : 'Đang tìm preview'}
                   </div>
                   <p className="font-display font-bold text-sm truncate text-[#5C3A2E]">
                     {currentSong.title}{' '}
@@ -227,7 +255,7 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
                   rel="noreferrer"
                   className="px-3 py-1.5 rounded-xl text-xs font-display font-bold bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] flex items-center gap-1 shrink-0 lineless-btn transition-colors"
                 >
-                  <span>Spotify</span>
+                  <span>{titles.musicSpotifyBtnText}</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               )}
@@ -300,13 +328,13 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
 
                   <div className="flex items-center gap-2 shrink-0 ml-2">
                     <span className="text-[10px] font-body text-[#7A4B3A] hidden xs:inline">
-                      {hasPreview ? '30s preview' : 'Tự tìm 30s'}
+                      {hasPreview ? titles.playlistPreviewBadge : titles.playlistAutoLookupBadge}
                     </span>
 
                     {isActive ? (
                       <span className="text-[10px] font-display font-bold px-2.5 py-1 rounded-xl bg-[#A8E6CF] text-[#5C3A2E] flex items-center gap-1 lineless-btn">
                         <Volume2 className="w-3 h-3" />
-                        <span>Phát</span>
+                        <span>{titles.charDetailPlaySongBtn}</span>
                       </span>
                     ) : (
                       <button
@@ -341,8 +369,13 @@ export const PlaylistModal: React.FC<PlaylistModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-3 mt-3 px-3 py-2 rounded-2xl bg-[#E8F5FC]/85 flex items-center justify-between text-[11px] font-body text-[#7A4B3A]">
-          <span>Tự động phát chuyển tiếp bản 30s Preview</span>
+        <div className="pt-3 mt-3 px-3 py-2 rounded-2xl bg-[#E8F5FC]/85 flex items-center justify-between gap-2 text-[11px] font-body text-[#7A4B3A]">
+          <EditableTitle
+            value={titles.playlistModalFooter}
+            onSave={(val) => onUpdateTitle?.('playlistModalFooter', val)}
+            isEditable={canEdit}
+            editLabel="chú thích chân cửa sổ Kho Nhạc"
+          />
           {isAdminLoggedIn && onOpenAdminPlaylist && (
             <button
               onClick={() => {

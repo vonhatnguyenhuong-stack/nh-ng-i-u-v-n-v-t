@@ -8,7 +8,10 @@ interface EditableTitleProps {
   as?: 'span' | 'h1' | 'h2' | 'h3' | 'p';
   className?: string;
   inputClassName?: string;
+  buttonClassName?: string;
   editLabel?: string;
+  multiline?: boolean;
+  iconOnly?: boolean;
   renderDisplay?: (val: string) => React.ReactNode;
 }
 
@@ -19,7 +22,10 @@ export const EditableTitle: React.FC<EditableTitleProps> = ({
   as = 'span',
   className = '',
   inputClassName = '',
+  buttonClassName = '',
   editLabel = 'Sửa tiêu đề',
+  multiline = false,
+  iconOnly = false,
   renderDisplay,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -50,26 +56,46 @@ export const EditableTitle: React.FC<EditableTitleProps> = ({
       <form
         onSubmit={handleCommit}
         onClick={(e) => e.stopPropagation()}
-        className="inline-flex items-center gap-1 max-w-full flex-wrap"
+        className="inline-flex items-center gap-1 max-w-full flex-wrap z-20 relative"
       >
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.stopPropagation();
-              handleCancel();
-            }
-          }}
-          aria-label={editLabel}
-          autoFocus
-          className={`px-2.5 py-1 rounded-xl bg-[#FFFDF9] text-[#5C3A2E] text-xs sm:text-sm font-body font-bold outline-none ring-2 ring-[#7EC4EE] min-w-[140px] max-w-full ${inputClassName}`}
-        />
+        {multiline ? (
+          <textarea
+            rows={2}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                handleCancel();
+              } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                handleCommit();
+              }
+            }}
+            aria-label={editLabel}
+            autoFocus
+            className={`px-2.5 py-1.5 rounded-xl bg-[#FFFDF9] text-[#5C3A2E] text-xs sm:text-sm font-body font-bold outline-none ring-2 ring-[#7EC4EE] min-w-[200px] sm:min-w-[260px] max-w-full resize-y ${inputClassName}`}
+          />
+        ) : (
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                handleCancel();
+              }
+            }}
+            aria-label={editLabel}
+            autoFocus
+            className={`px-2.5 py-1 rounded-xl bg-[#FFFDF9] text-[#5C3A2E] text-xs sm:text-sm font-body font-bold outline-none ring-2 ring-[#7EC4EE] min-w-[140px] max-w-full ${inputClassName}`}
+          />
+        )}
         <button
           type="submit"
           aria-label={`Lưu ${editLabel}`}
-          title="Lưu tiêu đề"
+          title="Lưu nội dung"
           className="p-1.5 rounded-xl bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] cursor-pointer lineless-btn shrink-0"
         >
           <Check className="w-3.5 h-3.5" />
@@ -84,6 +110,25 @@ export const EditableTitle: React.FC<EditableTitleProps> = ({
           <X className="w-3.5 h-3.5" />
         </button>
       </form>
+    );
+  }
+
+  if (iconOnly) {
+    if (!isEditable) return null;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setDraft(value);
+          setIsEditing(true);
+        }}
+        aria-label={editLabel}
+        title={editLabel}
+        className={`inline-flex items-center justify-center p-1 rounded-lg bg-[#DDF1FA] hover:bg-[#FFE885] text-[#5C3A2E] cursor-pointer transition-colors shrink-0 shadow-[0_2px_6px_rgba(92,58,46,0.12)] ${buttonClassName}`}
+      >
+        <Edit3 className="w-3 h-3" />
+      </button>
     );
   }
 
@@ -102,7 +147,7 @@ export const EditableTitle: React.FC<EditableTitleProps> = ({
           }}
           aria-label={editLabel}
           title={editLabel}
-          className="inline-flex items-center justify-center p-1 rounded-lg bg-[#DDF1FA] hover:bg-[#FFE885] text-[#5C3A2E] cursor-pointer transition-colors shrink-0 shadow-[0_2px_6px_rgba(92,58,46,0.12)]"
+          className={`inline-flex items-center justify-center p-1 rounded-lg bg-[#DDF1FA] hover:bg-[#FFE885] text-[#5C3A2E] cursor-pointer transition-colors shrink-0 shadow-[0_2px_6px_rgba(92,58,46,0.12)] ${buttonClassName}`}
         >
           <Edit3 className="w-3 h-3" />
         </button>

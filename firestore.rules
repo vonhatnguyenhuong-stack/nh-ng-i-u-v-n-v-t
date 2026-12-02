@@ -133,7 +133,7 @@ service cloud.firestore {
         isOptionalString(data.connectLinks, 'ngl', 500) &&
         data.partners is list && data.partners.size() <= 10 &&
         (data.partners.size() == 0 || (data.partners[0] is map && data.partners[0].name is string && data.partners[0].name.size() <= 120)) &&
-        data.siteTitles is map && data.siteTitles.size() <= 80 &&
+        data.siteTitles is map && data.siteTitles.size() <= 300 &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;

@@ -74,7 +74,7 @@ export const DEFAULT_WEB_MUSIC: PlaylistItem[] = [
   },
   {
     id: "default_song_10",
-    title: "Perfềct",
+    title: "Perfect",
     artist: "Shiki",
     url: "https://open.spotify.com/search/Perf%E1%BB%81ct%20Shiki",
     previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/7b/0a/c7/7b0ac75b-5f85-9a65-1240-637a1d974e90/mzaf_13883872102089015034.plus.aac.p.m4a",
@@ -515,7 +515,7 @@ export const DEFAULT_WEB_MUSIC: PlaylistItem[] = [
   },
   {
     id: "default_song_73",
-    title: "Falling Angle",
+    title: "Fallen Angel",
     artist: "Jennie",
     url: "https://open.spotify.com/search/Falling%20Angle%20Jennie",
     previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/f6/a0/47/f6a04727-61aa-8667-c20d-0d032442cb56/mzaf_13307169674419050538.plus.aac.p.m4a",
@@ -543,7 +543,7 @@ export const DEFAULT_WEB_MUSIC: PlaylistItem[] = [
   },
   {
     id: "default_song_77",
-    title: "Falling Angel",
+    title: "Fallen Angel",
     artist: "Jennie",
     url: "https://open.spotify.com/search/Falling%20Angel%20Jennie",
     previewUrl: null,
@@ -631,7 +631,24 @@ export function createDefaultWebMusic(): PlaylistItem[] {
   return DEFAULT_WEB_MUSIC.map((song) => ({ ...song }));
 }
 
+const DEFAULT_SONG_TITLE_TYPO_FIXES: Record<string, { from: string; to: string }> = {
+  default_song_10: { from: "Perfềct", to: "Perfect" },
+  default_song_73: { from: "Falling Angle", to: "Fallen Angel" },
+  default_song_77: { from: "Falling Angel", to: "Fallen Angel" },
+};
+
+export function repairDefaultSongTitleTypos(songs: PlaylistItem[]): PlaylistItem[] {
+  return songs.map((song) => {
+    const fix = DEFAULT_SONG_TITLE_TYPO_FIXES[song.id];
+    if (fix && song.title === fix.from) {
+      return { ...song, title: fix.to };
+    }
+    return song;
+  });
+}
+
 export function hydrateDefaultPreviews(songs: PlaylistItem[]): PlaylistItem[] {
+  const repairedSongs = repairDefaultSongTitleTypos(songs);
   const byId = new Map<string, PlaylistItem>();
   const byKey = new Map<string, PlaylistItem>();
   DEFAULT_WEB_MUSIC.forEach((def) => {
@@ -639,7 +656,7 @@ export function hydrateDefaultPreviews(songs: PlaylistItem[]): PlaylistItem[] {
     byKey.set(`${def.title.trim().toLowerCase()}__${(def.artist || "").trim().toLowerCase()}`, def);
   });
 
-  return songs.map((song) => {
+  return repairedSongs.map((song) => {
     if (song.previewUrl && song.previewUrl.trim()) {
       return song;
     }

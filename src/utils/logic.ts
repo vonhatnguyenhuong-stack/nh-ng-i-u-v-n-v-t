@@ -318,12 +318,14 @@ export function normalizePartnersList(raw?: unknown): PartnerProfile[] {
     }
     const rec = candidate as Record<string, unknown>;
     const cleanName = typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim() : fallback.name;
+    const resolvedId = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : fallback.id;
+    const supportsDiscord = idx !== 2 && resolvedId !== 'partner-3' && fallback.id !== 'partner-3';
     return {
-      id: typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : fallback.id,
+      id: resolvedId,
       name: cleanName,
       avatarUrl: typeof rec.avatarUrl === 'string' ? rec.avatarUrl.trim() : '',
       facebookUrl: typeof rec.facebookUrl === 'string' ? rec.facebookUrl.trim() : '',
-      discordUrl: typeof rec.discordUrl === 'string' ? rec.discordUrl.trim() : '',
+      discordUrl: supportsDiscord && typeof rec.discordUrl === 'string' ? rec.discordUrl.trim() : '',
     };
   });
 }

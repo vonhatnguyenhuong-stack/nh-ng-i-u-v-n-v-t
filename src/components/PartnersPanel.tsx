@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { PartnerProfile, SiteTitles } from '../types';
 import { validatePartnerProfile } from '../utils/logic';
-import { DEFAULT_SITE_TITLES } from '../utils/titles';
+import { DEFAULT_SITE_TITLES, formatCountText, formatTemplate } from '../utils/titles';
 import { compressImageFileToDataUrl } from '../utils/image';
 import { EditableTitle } from './EditableTitle';
 
@@ -83,11 +83,13 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
 
   const handleSave = (e: React.FormEvent, partnerId: string) => {
     e.preventDefault();
+    const isThirdPartner = partnerId === 'partner-3' || partners[2]?.id === partnerId;
+    const nextDiscord = isThirdPartner ? '' : draftDiscord.trim();
     const check = validatePartnerProfile(
       draftName,
       draftAvatar,
       draftFacebook,
-      draftDiscord
+      nextDiscord
     );
     if (!check.valid) {
       setFeedback({ type: 'error', text: check.error || 'Thông tin chưa hợp lệ.' });
@@ -97,7 +99,7 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
       name: draftName.trim(),
       avatarUrl: draftAvatar.trim(),
       facebookUrl: draftFacebook.trim(),
-      discordUrl: draftDiscord.trim(),
+      discordUrl: nextDiscord,
     });
     setEditingId(null);
     setFeedback({ type: 'success', text: 'Đã lưu thông tin Partner!' });
@@ -130,9 +132,17 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
           />
         </div>
 
-        <span className="text-xs font-body font-bold text-[#7A4B3A] self-start sm:self-auto shrink-0">
-          {partners.length} profiles
-        </span>
+        <div className="flex items-center gap-1 self-start sm:self-auto shrink-0">
+          <EditableTitle
+            as="span"
+            value={titles.partnersCountTemplate}
+            onSave={(val) => onUpdateTitle?.('partnersCountTemplate', val)}
+            isEditable={canEditTitles}
+            editLabel="nhãn số lượng Partner"
+            renderDisplay={(val) => formatCountText(val, partners.length)}
+            className="text-xs font-body font-bold text-[#7A4B3A]"
+          />
+        </div>
       </div>
 
       {/* Feedback & Guest Notice */}
@@ -164,8 +174,9 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
         {partners.map((partner, idx) => {
           const palette = PARTNER_CARD_ACCENTS[idx % PARTNER_CARD_ACCENTS.length];
           const isEditingThis = isAdminLoggedIn && editingId === partner.id;
+          const supportsDiscord = idx !== 2 && partner.id !== 'partner-3';
           const hasFb = Boolean(partner.facebookUrl && partner.facebookUrl.trim());
-          const hasDc = Boolean(partner.discordUrl && partner.discordUrl.trim());
+          const hasDc = supportsDiscord && Boolean(partner.discordUrl && partner.discordUrl.trim());
 
           return (
             <article
@@ -281,18 +292,20 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-body font-bold text-[#5C3A2E] mb-1">
-                      4. Link Discord
-                    </label>
-                    <input
-                      type="url"
-                      value={draftDiscord}
-                      onChange={(e) => setDraftDiscord(e.target.value)}
-                      placeholder="https://discord.gg/... hoặc https://discord.com/users/..."
-                      className="w-full px-3 py-2 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-                    />
-                  </div>
+                  {supportsDiscord && (
+                    <div>
+                      <label className="block text-[11px] font-body font-bold text-[#5C3A2E] mb-1">
+                        4. Link Discord
+                      </label>
+                      <input
+                        type="url"
+                        value={draftDiscord}
+                        onChange={(e) => setDraftDiscord(e.target.value)}
+                        placeholder="https://discord.gg/... hoặc https://discord.com/users/..."
+                        className="w-full px-3 py-2 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
+                      />
+                    </div>
+                  )}
 
                   <div className="flex justify-end gap-2 pt-1">
                     <button
@@ -382,7 +395,9 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
                             startEditing(partner);
                           } else {
                             setGuestLinkNotice(
-                              `${partner.name} chưa gắn link Facebook.`
+                              formatTemplate(titles.partnersMissingFbTemplate, {
+                                name: partner.name,
+                              })
                             );
                             setTimeout(() => setGuestLinkNotice(null), 2400);
                           }
@@ -397,41 +412,44 @@ export const PartnersPanel: React.FC<PartnersPanelProps> = ({
                       </button>
                     )}
 
-                    {hasDc ? (
-                      <a
-                        href={partner.discordUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Discord của ${partner.name}`}
-                        title={`Mở Discord của ${partner.name}`}
-                        className="w-11 h-11 rounded-full bg-[#E5D4FF] hover:bg-[#D5B3FF] text-[#5C3A2E] flex items-center justify-center transition-transform hover:scale-110 lineless-btn"
-                      >
-                        <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true">
-                          <path d="M20.3 4.4A19.7 19.7 0 0 0 15.4 3l-.6 1.2a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9.1-.2 13.7.2 18.2a19.8 19.8 0 0 0 6 3l.8-1.3a13 13 0 0 1-2-.9l.5-.4a14 14 0 0 0 13 0l.5.4a13 13 0 0 1-2 .9l.8 1.3a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.8-3.5-13.8zM8.5 15.1c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2z" />
-                        </svg>
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isAdminLoggedIn) {
-                            startEditing(partner);
-                          } else {
-                            setGuestLinkNotice(
-                              `${partner.name} chưa gắn link Discord.`
-                            );
-                            setTimeout(() => setGuestLinkNotice(null), 2400);
-                          }
-                        }}
-                        aria-label={`Discord của ${partner.name} (chưa gắn link)`}
-                        title={`${partner.name} chưa gắn link Discord`}
-                        className="w-11 h-11 rounded-full bg-[#E5D4FF]/60 opacity-50 hover:opacity-80 text-[#5C3A2E] flex items-center justify-center transition-opacity lineless-btn cursor-pointer"
-                      >
-                        <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true">
-                          <path d="M20.3 4.4A19.7 19.7 0 0 0 15.4 3l-.6 1.2a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9.1-.2 13.7.2 18.2a19.8 19.8 0 0 0 6 3l.8-1.3a13 13 0 0 1-2-.9l.5-.4a14 14 0 0 0 13 0l.5.4a13 13 0 0 1-2 .9l.8 1.3a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.8-3.5-13.8zM8.5 15.1c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2z" />
-                        </svg>
-                      </button>
-                    )}
+                    {supportsDiscord &&
+                      (hasDc ? (
+                        <a
+                          href={partner.discordUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Discord của ${partner.name}`}
+                          title={`Mở Discord của ${partner.name}`}
+                          className="w-11 h-11 rounded-full bg-[#E5D4FF] hover:bg-[#D5B3FF] text-[#5C3A2E] flex items-center justify-center transition-transform hover:scale-110 lineless-btn"
+                        >
+                          <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true">
+                            <path d="M20.3 4.4A19.7 19.7 0 0 0 15.4 3l-.6 1.2a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9.1-.2 13.7.2 18.2a19.8 19.8 0 0 0 6 3l.8-1.3a13 13 0 0 1-2-.9l.5-.4a14 14 0 0 0 13 0l.5.4a13 13 0 0 1-2 .9l.8 1.3a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.8-3.5-13.8zM8.5 15.1c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2z" />
+                          </svg>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isAdminLoggedIn) {
+                              startEditing(partner);
+                            } else {
+                              setGuestLinkNotice(
+                                formatTemplate(titles.partnersMissingDcTemplate, {
+                                  name: partner.name,
+                                })
+                              );
+                              setTimeout(() => setGuestLinkNotice(null), 2400);
+                            }
+                          }}
+                          aria-label={`Discord của ${partner.name} (chưa gắn link)`}
+                          title={`${partner.name} chưa gắn link Discord`}
+                          className="w-11 h-11 rounded-full bg-[#E5D4FF]/60 opacity-50 hover:opacity-80 text-[#5C3A2E] flex items-center justify-center transition-opacity lineless-btn cursor-pointer"
+                        >
+                          <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden="true">
+                            <path d="M20.3 4.4A19.7 19.7 0 0 0 15.4 3l-.6 1.2a18.3 18.3 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9.1-.2 13.7.2 18.2a19.8 19.8 0 0 0 6 3l.8-1.3a13 13 0 0 1-2-.9l.5-.4a14 14 0 0 0 13 0l.5.4a13 13 0 0 1-2 .9l.8 1.3a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.8-3.5-13.8zM8.5 15.1c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2zm7 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2z" />
+                          </svg>
+                        </button>
+                      ))}
                   </div>
                 </>
               )}

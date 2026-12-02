@@ -258,12 +258,20 @@ test('validatePartnerProfile rejects external avatar URLs and accepts uploaded d
   assert.equal(defaults.length, DEFAULT_PARTNERS.length);
   assert.equal(defaults[0].name, 'Partner 1');
 
-  const partial = normalizePartnersList([{ id: 'partner-1', name: 'Momo', facebookUrl: 'https://fb.com/momo' }]);
+  const partial = normalizePartnersList([
+    { id: 'partner-1', name: 'Momo', facebookUrl: 'https://fb.com/momo', discordUrl: 'https://discord.gg/momo' },
+    { id: 'partner-2', name: 'Sora', facebookUrl: 'https://fb.com/sora', discordUrl: 'https://discord.gg/sora' },
+    { id: 'partner-3', name: 'Lulu', facebookUrl: 'https://fb.com/lulu', discordUrl: 'https://discord.gg/lulu' },
+  ]);
   assert.equal(partial.length, 3);
   assert.equal(partial[0].name, 'Momo');
   assert.equal(partial[0].facebookUrl, 'https://fb.com/momo');
-  assert.equal(partial[1].name, 'Partner 2');
-  assert.equal(partial[2].name, 'Partner 3');
+  assert.equal(partial[0].discordUrl, 'https://discord.gg/momo');
+  assert.equal(partial[1].name, 'Sora');
+  assert.equal(partial[1].discordUrl, 'https://discord.gg/sora');
+  assert.equal(partial[2].name, 'Lulu');
+  assert.equal(partial[2].facebookUrl, 'https://fb.com/lulu');
+  assert.equal(partial[2].discordUrl, '');
 });
 
 test('mergeSiteTitles merges partial updates safely and rejects blank overrides', async () => {
@@ -398,6 +406,41 @@ test('DEFAULT_WEB_MUSIC contains full 88 songs in exact order and resolveInitial
 
   const hydrated = hydrateDefaultPreviews([{ id: 'default_song_02', title: 'Dự Báo Thời Tiết Hôm Nay Mưa', url: '' }]);
   assert.ok(hydrated[0].previewUrl);
+});
+
+test('DEFAULT_WEB_MUSIC uses corrected song titles and repairDefaultSongTitleTypos fixes cached typos only', async () => {
+  const {
+    DEFAULT_WEB_MUSIC,
+    repairDefaultSongTitleTypos,
+    hydrateDefaultPreviews,
+  } = await import('./defaultPlaylist');
+
+  const song10 = DEFAULT_WEB_MUSIC.find((s) => s.id === 'default_song_10');
+  const song73 = DEFAULT_WEB_MUSIC.find((s) => s.id === 'default_song_73');
+  const song77 = DEFAULT_WEB_MUSIC.find((s) => s.id === 'default_song_77');
+  assert.equal(song10?.title, 'Perfect');
+  assert.equal(song10?.artist, 'Shiki');
+  assert.equal(song73?.title, 'Fallen Angel');
+  assert.equal(song73?.artist, 'Jennie');
+  assert.equal(song77?.title, 'Fallen Angel');
+  assert.equal(song77?.artist, 'Jennie');
+
+  const repaired = repairDefaultSongTitleTypos([
+    { id: 'default_song_10', title: 'Perfềct', artist: 'Shiki', url: 'https://example.com/10' },
+    { id: 'default_song_73', title: 'Falling Angle', artist: 'Jennie', url: 'https://example.com/73' },
+    { id: 'default_song_77', title: 'Falling Angel', artist: 'Jennie', url: 'https://example.com/77' },
+    { id: 'default_song_10', title: 'Custom Title By Admin', artist: 'Shiki', url: 'https://example.com/custom' },
+  ]);
+  assert.deepEqual(
+    repaired.map((s) => s.title),
+    ['Perfect', 'Fallen Angel', 'Fallen Angel', 'Custom Title By Admin']
+  );
+
+  const hydratedAndRepaired = hydrateDefaultPreviews([
+    { id: 'default_song_10', title: 'Perfềct', artist: 'Shiki', url: '' },
+  ]);
+  assert.equal(hydratedAndRepaired[0].title, 'Perfect');
+  assert.ok(hydratedAndRepaired[0].previewUrl);
 });
 
 test('getDirectAudioUrl ignores Spotify links and accepts direct previews/audio URLs', async () => {
@@ -678,4 +721,25 @@ test('normalizeAnnouncementHistory, addSavedAnnouncement, and removeSavedAnnounc
   });
   assert.equal(synced?.announcementHistory?.length, 2);
 });
+
+test('SITE_TITLE_GROUPS covers every DEFAULT_SITE_TITLES key cleanly within Firestore 300-key limit', async () => {
+  const { DEFAULT_SITE_TITLES, SITE_TITLE_GROUPS, formatTemplate, mergeSiteTitles } = await import('./titles');
+  const defaultKeys = Object.keys(DEFAULT_SITE_TITLES);
+  const groupKeys = SITE_TITLE_GROUPS.flatMap((g) => g.fields.map((f) => f.key));
+
+  assert.ok(defaultKeys.length <= 300, `Expected <= 300 keys, got ${defaultKeys.length}`);
+  assert.equal(new Set(groupKeys).size, groupKeys.length, 'Duplicate key found in SITE_TITLE_GROUPS');
+  for (const key of defaultKeys) {
+    assert.ok(
+      groupKeys.includes(key as keyof typeof DEFAULT_SITE_TITLES),
+      `Missing DEFAULT_SITE_TITLES key in SITE_TITLE_GROUPS: ${key}`
+    );
+  }
+
+  assert.equal(formatTemplate('Chào {name} ({count})', { name: 'Seally', count: 5 }), 'Chào Seally (5)');
+  const merged = mergeSiteTitles({ footerText: 'Custom Footer' });
+  assert.equal(merged.footerText, 'Custom Footer');
+  assert.equal(merged.welcomeMainTitle, DEFAULT_SITE_TITLES.welcomeMainTitle);
+});
+
 

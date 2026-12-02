@@ -102,6 +102,7 @@ import {
   loadSiteTitles,
   saveSiteTitles,
   formatCountText,
+  formatTemplate,
 } from './utils/titles';
 import {
   CloudSyncStatus,
@@ -2235,6 +2236,7 @@ export default function App() {
             titles={siteTitles}
             isAdminLoggedIn={isAdminLoggedIn}
             isEditMode={isEditMode}
+            onToggleEditMode={() => setIsEditMode((prev) => !prev)}
             onUpdateTitle={handleUpdateTitle}
           />
         </div>
@@ -2304,11 +2306,11 @@ export default function App() {
                     </button>
                     {isAdminLoggedIn && isEditMode && (
                       <EditableTitle
+                        iconOnly
                         value={siteTitles.headerBrandTitle}
                         onSave={(val) => handleUpdateTitle('headerBrandTitle', val)}
                         isEditable={true}
                         editLabel="tên thương hiệu Header"
-                        className="sr-only"
                       />
                     )}
                   </div>
@@ -2513,7 +2515,9 @@ export default function App() {
                                     openAdminAtTab('connect');
                                   } else {
                                     setConnectNotice(
-                                      `Liên kết ${item.label} chưa được Admin gắn URL.`
+                                      formatTemplate(siteTitles.connectMissingNoticeTemplate, {
+                                        label: item.label,
+                                      })
                                     );
                                     setTimeout(() => setConnectNotice(null), 2600);
                                   }
@@ -2590,37 +2594,64 @@ export default function App() {
                             </button>
                           </form>
                         ) : (
-                          <button
-                            type="button"
-                            data-testid="announcement-open-history-btn"
-                            onClick={() => setIsAnnouncementHistoryOpen(true)}
-                            title="Bấm để đọc các thông báo cũ đã được Admin lưu"
-                            aria-label="Đọc các thông báo cũ đã lưu"
-                            className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer group rounded-xl py-0.5 hover:bg-[#FFE885]/45 px-1 transition-colors"
-                          >
-                            <div
-                              data-testid="announcement-marquee-viewport"
-                              className="flex-1 min-w-0 overflow-hidden relative h-5 flex items-center"
+                          <div className="flex-1 min-w-0 flex items-center gap-1">
+                            <button
+                              type="button"
+                              data-testid="announcement-open-history-btn"
+                              onClick={() => setIsAnnouncementHistoryOpen(true)}
+                              title="Bấm để đọc các thông báo cũ đã được Admin lưu"
+                              aria-label="Đọc các thông báo cũ đã lưu"
+                              className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer group rounded-xl py-0.5 hover:bg-[#FFE885]/45 px-1 transition-colors"
                             >
                               <div
-                                data-testid="announcement-marquee-track"
-                                className="animate-marquee-track text-xs font-handwriting font-semibold text-[#5C3A2E]"
+                                data-testid="announcement-marquee-viewport"
+                                className="flex-1 min-w-0 overflow-hidden relative h-5 flex items-center"
                               >
-                                <span className="pr-12">{announcement}</span>
-                                <span className="pr-12" aria-hidden="true">
-                                  {announcement}
-                                </span>
+                                <div
+                                  data-testid="announcement-marquee-track"
+                                  className="animate-marquee-track text-xs font-handwriting font-semibold text-[#5C3A2E]"
+                                >
+                                  <span className="pr-12">{announcement}</span>
+                                  <span className="pr-12" aria-hidden="true">
+                                    {announcement}
+                                  </span>
+                                </div>
                               </div>
-                            </div>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF9]/90 group-hover:bg-[#FFFDF9] text-[#367ADF] text-[10px] font-display font-bold shrink-0 shadow-[0_1px_3px_rgba(92,58,46,0.08)]">
-                              <History className="w-2.5 h-2.5" />
-                              <span>
-                                {announcementHistory.length > 0
-                                  ? `Tin cũ (${announcementHistory.length})`
-                                  : 'Tin cũ'}
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF9]/90 group-hover:bg-[#FFFDF9] text-[#367ADF] text-[10px] font-display font-bold shrink-0 shadow-[0_1px_3px_rgba(92,58,46,0.08)]">
+                                <History className="w-2.5 h-2.5" />
+                                <span>
+                                  {announcementHistory.length > 0
+                                    ? formatCountText(
+                                        siteTitles.announcementOldCountTemplate,
+                                        announcementHistory.length
+                                      )
+                                    : siteTitles.announcementOldBtnText}
+                                </span>
                               </span>
-                            </span>
-                          </button>
+                            </button>
+                            <EditableTitle
+                              iconOnly
+                              value={
+                                announcementHistory.length > 0
+                                  ? siteTitles.announcementOldCountTemplate
+                                  : siteTitles.announcementOldBtnText
+                              }
+                              onSave={(val) =>
+                                handleUpdateTitle(
+                                  announcementHistory.length > 0
+                                    ? 'announcementOldCountTemplate'
+                                    : 'announcementOldBtnText',
+                                  val
+                                )
+                              }
+                              isEditable={isAdminLoggedIn && isEditMode}
+                              editLabel={
+                                announcementHistory.length > 0
+                                  ? 'mẫu nút Tin cũ ({count})'
+                                  : 'chữ nút Tin cũ'
+                              }
+                            />
+                          </div>
                         )}
 
                         {isAdminLoggedIn && !isEditingNotice && (
@@ -2691,22 +2722,53 @@ export default function App() {
                             className="inline"
                           />
                         </span>
-                        <h2 className="font-display font-extrabold text-base text-[#5C3A2E] truncate">
-                          {currentSong ? currentSong.title : 'Chưa chọn bài hát'}
-                        </h2>
-                        <p className="text-xs font-handwriting font-semibold text-[#7A4B3A] truncate">
-                          {currentSong?.artist ? `♪ ${currentSong.artist}` : '30s Audio Preview'}
-                        </p>
+                        {currentSong ? (
+                          <h2 className="font-display font-extrabold text-base text-[#5C3A2E] truncate">
+                            {currentSong.title}
+                          </h2>
+                        ) : (
+                          <EditableTitle
+                            as="h2"
+                            value={siteTitles.musicEmptyTitle}
+                            onSave={(val) => handleUpdateTitle('musicEmptyTitle', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="chữ khi chưa chọn bài hát"
+                            className="font-display font-extrabold text-base text-[#5C3A2E] truncate"
+                          />
+                        )}
+                        {currentSong?.artist ? (
+                          <p className="text-xs font-handwriting font-semibold text-[#7A4B3A] truncate">
+                            {`♪ ${currentSong.artist}`}
+                          </p>
+                        ) : (
+                          <EditableTitle
+                            as="p"
+                            value={siteTitles.musicDefaultArtist}
+                            onSave={(val) => handleUpdateTitle('musicDefaultArtist', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="chữ mặc định tên ca sĩ"
+                            className="text-xs font-handwriting font-semibold text-[#7A4B3A] truncate"
+                          />
+                        )}
                       </div>
 
-                      <button
-                        onClick={() => setIsPlaylistModalOpen(true)}
-                        title="Mở toàn bộ Kho Nhạc"
-                        className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn active:scale-95 shrink-0"
-                      >
-                        <ListMusic className="w-3.5 h-3.5" />
-                        <span>Kho Nhạc</span>
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => setIsPlaylistModalOpen(true)}
+                          title="Mở toàn bộ Kho Nhạc"
+                          className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[11px] font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn active:scale-95 shrink-0"
+                        >
+                          <ListMusic className="w-3.5 h-3.5" />
+                          <span>{siteTitles.musicArchiveBtnText}</span>
+                        </button>
+                        <EditableTitle
+                          iconOnly
+                          value={siteTitles.musicArchiveBtnText}
+                          onSave={(val) => handleUpdateTitle('musicArchiveBtnText', val)}
+                          isEditable={isAdminLoggedIn && isEditMode}
+                          editLabel="chữ nút Kho Nhạc"
+                        />
+                      </div>
                     </div>
 
                     {/* Scrubber Bar (GPU scaleX transform instead of layout width) */}
@@ -2730,15 +2792,24 @@ export default function App() {
                           {formatTime(currentTime)} / {formatTime(duration || 30)}
                         </span>
                         {currentSong?.url && (
-                          <a
-                            href={currentSong.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-display text-[#5C3A2E] hover:text-[#367ADF] hover:underline"
-                          >
-                            <span>Spotify</span>
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </a>
+                          <div className="inline-flex items-center gap-1">
+                            <a
+                              href={currentSong.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 font-display text-[#5C3A2E] hover:text-[#367ADF] hover:underline"
+                            >
+                              <span>{siteTitles.musicSpotifyBtnText}</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                            <EditableTitle
+                              iconOnly
+                              value={siteTitles.musicSpotifyBtnText}
+                              onSave={(val) => handleUpdateTitle('musicSpotifyBtnText', val)}
+                              isEditable={isAdminLoggedIn && isEditMode}
+                              editLabel="chữ nút Spotify"
+                            />
+                          </div>
                         )}
                       </div>
                     </div>
@@ -2787,12 +2858,21 @@ export default function App() {
                         </button>
                       </div>
 
-                      <button
-                        onClick={() => handleOpenFolder('playlist')}
-                        className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[11px] font-display font-bold cursor-pointer lineless-btn active:scale-95 transition-colors"
-                      >
-                        Danh sách
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => handleOpenFolder('playlist')}
+                          className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[11px] font-display font-bold cursor-pointer lineless-btn active:scale-95 transition-colors"
+                        >
+                          {siteTitles.musicPlaylistBtnText}
+                        </button>
+                        <EditableTitle
+                          iconOnly
+                          value={siteTitles.musicPlaylistBtnText}
+                          onSave={(val) => handleUpdateTitle('musicPlaylistBtnText', val)}
+                          isEditable={isAdminLoggedIn && isEditMode}
+                          editLabel="chữ nút Danh sách nhạc"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2810,6 +2890,9 @@ export default function App() {
                         setSelectedChar(char);
                         setIsCharDetailOpen(true);
                       }}
+                      titles={siteTitles}
+                      isEditMode={isAdminLoggedIn && isEditMode}
+                      onUpdateTitle={handleUpdateTitle}
                     />
 
                     {/* DESKTOP FOLDER GRID (Clean opaque cream cushion over sky-star wallpaper for glitch-free mobile repaint) */}
@@ -2888,14 +2971,23 @@ export default function App() {
                       style={{ backgroundColor: activeFolderMeta[activeFolder].tabColor }}
                     >
                       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                        <button
-                          onClick={handleCloseFolder}
-                          aria-label="Quay lại danh sách thư mục"
-                          className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn active:scale-95 transition-colors shrink-0"
-                        >
-                          <ArrowLeft className="w-4 h-4" />
-                          <span>Quay lại</span>
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={handleCloseFolder}
+                            aria-label="Quay lại danh sách thư mục"
+                            className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn active:scale-95 transition-colors shrink-0"
+                          >
+                            <ArrowLeft className="w-4 h-4" />
+                            <span>{siteTitles.openedBackBtnText}</span>
+                          </button>
+                          <EditableTitle
+                            iconOnly
+                            value={siteTitles.openedBackBtnText}
+                            onSave={(val) => handleUpdateTitle('openedBackBtnText', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="chữ nút Quay lại"
+                          />
+                        </div>
 
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <span className="text-xl shrink-0">
@@ -2916,12 +3008,21 @@ export default function App() {
 
                       {/* Quick Pill to jump back to Hồ cá */}
                       {activeFolder !== 'characters' && (
-                        <button
-                          onClick={() => handleOpenFolder('characters')}
-                          className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#DDF1FA] text-xs font-display font-bold text-[#5C3A2E] cursor-pointer lineless-btn active:scale-95 shrink-0"
-                        >
-                          🐟 Hồ cá
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => handleOpenFolder('characters')}
+                            className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#DDF1FA] text-xs font-display font-bold text-[#5C3A2E] cursor-pointer lineless-btn active:scale-95 shrink-0"
+                          >
+                            {siteTitles.openedFishTankBtnText}
+                          </button>
+                          <EditableTitle
+                            iconOnly
+                            value={siteTitles.openedFishTankBtnText}
+                            onSave={(val) => handleUpdateTitle('openedFishTankBtnText', val)}
+                            isEditable={isAdminLoggedIn && isEditMode}
+                            editLabel="chữ nút Hồ cá"
+                          />
+                        </div>
                       )}
                     </div>
 
@@ -3110,6 +3211,9 @@ export default function App() {
               isFavorite={favoriteIds.includes(selectedChar.id)}
               onToggleFavorite={(id) => handleToggleFavorite(id)}
               onAddComment={handleAddComment}
+              titles={siteTitles}
+              isEditMode={isAdminLoggedIn && isEditMode}
+              onUpdateTitle={handleUpdateTitle}
             />
           )}
 
@@ -3120,6 +3224,9 @@ export default function App() {
               setIsStoryReaderOpen(false);
               setStoryReadingChar(null);
             }}
+            titles={siteTitles}
+            isEditMode={isAdminLoggedIn && isEditMode}
+            onUpdateTitle={handleUpdateTitle}
           />
 
           <PlaylistModal
@@ -3139,6 +3246,9 @@ export default function App() {
             onOpenAdminPlaylist={() => setIsAddMusicModalOpen(true)}
             onDeleteSong={handleDeleteSong}
             isAdminLoggedIn={isAdminLoggedIn}
+            titles={siteTitles}
+            isEditMode={isAdminLoggedIn && isEditMode}
+            onUpdateTitle={handleUpdateTitle}
           />
 
           <RandomRoleplayModal
@@ -3151,6 +3261,9 @@ export default function App() {
             }}
             isAdminLoggedIn={isAdminLoggedIn}
             onOpenAddChar={() => setIsAddCharModalOpen(true)}
+            titles={siteTitles}
+            isEditMode={isAdminLoggedIn && isEditMode}
+            onUpdateTitle={handleUpdateTitle}
           />
 
           <IdeaModal
@@ -3163,6 +3276,9 @@ export default function App() {
             onCommentIdea={handleCommentIdea}
             isAdminLoggedIn={isAdminLoggedIn}
             onAdminUnlock={() => setIsAdminLoggedIn(true)}
+            titles={siteTitles}
+            isEditMode={isAdminLoggedIn && isEditMode}
+            onUpdateTitle={handleUpdateTitle}
           />
 
           <AddCharacterModal
@@ -3186,6 +3302,9 @@ export default function App() {
             isAdminLoggedIn={isAdminLoggedIn}
             onSaveAnnouncementToHistory={handleSaveAnnouncementToHistory}
             onDeleteSavedAnnouncement={handleDeleteSavedAnnouncement}
+            titles={siteTitles}
+            isEditMode={isAdminLoggedIn && isEditMode}
+            onUpdateTitle={handleUpdateTitle}
           />
 
           <AdminModal

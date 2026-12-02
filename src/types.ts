@@ -102,6 +102,7 @@ export interface PartnerProfile {
 export type ThemeMode = 'light' | 'dark';
 
 export interface SiteTitles {
+  // 1. Cover, Header, Welcome, Connect, Announcement, Mini Player, Grid & Footer
   coverBarTitle: string;
   coverButtonText: string;
   headerBrandTitle: string;
@@ -110,13 +111,24 @@ export interface SiteTitles {
   welcomeMainTitle: string;
   welcomeQuote: string;
   connectLabel: string;
+  connectMissingNoticeTemplate: string;
   announcementLabel: string;
+  announcementOldBtnText: string;
+  announcementOldCountTemplate: string;
   musicPlayerLabel: string;
+  musicEmptyTitle: string;
+  musicDefaultArtist: string;
+  musicArchiveBtnText: string;
+  musicPlaylistBtnText: string;
+  musicSpotifyBtnText: string;
   folderGridTitle: string;
   folderGridSubtitle: string;
   folderGridCountTemplate: string;
+  openedBackBtnText: string;
+  openedFishTankBtnText: string;
   footerText: string;
-  // 8 folders (grid card titles, subtitles & opened bar titles)
+
+  // 2. 8 folders (grid card titles, subtitles & opened bar titles)
   folderCharactersTitle: string;
   folderCharactersSubtitle: string;
   folderCharactersHeader: string;
@@ -142,29 +154,191 @@ export interface SiteTitles {
   folderDuyettranhSubtitle: string;
   folderDuyettranhHeader: string;
   folderPlaylistHeader: string;
-  // Panel interior headings
+
+  // 3. Most Loved Leaderboard
+  mostLovedTitle: string;
+  mostLovedEmptyText: string;
+  mostLovedExtraHeadingTemplate: string;
+  mostLovedScrollHint: string;
+
+  // 4. Characters List & Detail & Story Reader
   panelCharactersTitle: string;
   panelCharactersSubtitle: string;
+  charAllTabTemplate: string;
+  charFavTabTemplate: string;
+  charAllTagsBtn: string;
+  charSearchPlaceholder: string;
+  charEmptyTitle: string;
+  charEmptySubtitle: string;
+  charSearchEmptyTitle: string;
+  charSearchEmptySubtitle: string;
+  charCardGgAiBtn: string;
+  charCardGgAiMissing: string;
+  charCardStoryBtn: string;
+  charCardStoryMissing: string;
+  charCardViewMoreDesktop: string;
+  charCardViewMoreMobile: string;
+  charDetailHeaderBadge: string;
+  charDetailLikeBtn: string;
+  charDetailLikedBtn: string;
+  charDetailFavBtn: string;
+  charDetailSavedFavBtn: string;
+  charDetailStoryBtn: string;
+  charDetailStoryMissing: string;
+  charDetailGgAiBtn: string;
+  charDetailGgAiMissing: string;
+  charDetailPlaylistHeading: string;
+  charDetailPlaySongBtn: string;
+  charDetailCommentsHeadingTemplate: string;
+  charDetailCommentAuthorPlaceholder: string;
+  charDetailCommentContentPlaceholder: string;
+  charDetailCommentsEmpty: string;
+  storyReaderHeaderTitle: string;
+  storyReaderNotebookLabel: string;
+  storyReaderFullLinkBtn: string;
+  storyReaderFooterBrand: string;
+  storyReaderCloseBtn: string;
+
+  // 5. Random Roleplay Panel & Modal
   panelRoleplayTitle: string;
   panelRoleplaySubtitle: string;
   panelRoleplayMachineTitle: string;
+  roleplayMachineDesc: string;
+  roleplayEmptyText: string;
+  roleplayRollBothBtn: string;
+  roleplayRollingText: string;
+  roleplayCharCardLabel: string;
+  roleplaySwapCharBtn: string;
+  roleplayEmptyCharText: string;
+  roleplayReadDossierBtn: string;
+  roleplayScenarioCardLabel: string;
+  roleplaySwapScenarioBtn: string;
+  roleplayMoodPrefix: string;
+  roleplayEmptyScenarioText: string;
+  roleplayRerollBothBtn: string;
+  rpModalTitle: string;
+  rpModalSubtitle: string;
+  rpModalEmptyText: string;
+  rpModalResultBadge: string;
+  rpModalWaitingTitle: string;
+  rpModalRollBtn: string;
+  rpModalRerollBtn: string;
+  rpModalReadBtn: string;
+
+  // 6. Hoa No, Kho Anh, Full Gallery & Review Art
   panelHoanoTitle: string;
   panelHoanoSubtitle: string;
+  hoanoGoKhoAnhBtn: string;
+  hoanoArtistLabel: string;
+  hoanoArtistPlaceholder: string;
+  hoanoCharLabel: string;
+  hoanoCharPlaceholder: string;
+  hoanoTagsLabel: string;
+  hoanoTagsPlaceholder: string;
+  hoanoNoteLabel: string;
+  hoanoNotePlaceholder: string;
+  hoanoImageLabel: string;
+  hoanoImageUploadPrompt: string;
+  hoanoImageReplacePrompt: string;
+  hoanoPinLabel: string;
+  hoanoPinPlaceholder: string;
+  hoanoSubmitBtn: string;
+  hoanoSubmittingBtn: string;
+  hoanoSuccessTemplate: string;
   panelKhoanhTitle: string;
   panelKhoanhSubtitle: string;
-  panelIdeaTitle: string;
-  panelIdeaSubtitle: string;
-  panelNotesTitle: string;
-  panelNotesSubtitle: string;
-  panelPartnersTitle: string;
-  panelPartnersSubtitle: string;
-  panelDuyettranhTitle: string;
-  panelDuyettranhSubtitle: string;
-  panelPlaylistTitle: string;
-  panelPlaylistSubtitle: string;
+  khoanhGoHoaNoBtn: string;
+  khoanhOpenFullBtn: string;
+  khoanhEmptyTitle: string;
+  khoanhEmptySubtitle: string;
+  khoanhEmptyCtaBtn: string;
+  khoanhFolderCountTemplate: string;
+  khoanhFolderOpenText: string;
+  khoanhViewCollectionText: string;
+  khoanhBackToListBtn: string;
+  khoanhCharPrefix: string;
+  khoanhArtistPrefix: string;
   fullGalleryHeaderTitle: string;
   fullGalleryMainTitle: string;
   fullGalleryMainSubtitle: string;
+  fullGalleryUploadBtn: string;
+  fullGalleryFolderHeading: string;
+  fullGalleryFolderSubheading: string;
+  fullGalleryEmptyTitle: string;
+  fullGalleryEmptySubtitle: string;
+  fullGalleryEmptyBtn: string;
+  fullGalleryCardCountTemplate: string;
+  fullGalleryViewText: string;
+  fullGalleryBackListBtn: string;
+  fullGalleryUploadModalTitle: string;
+  panelDuyettranhTitle: string;
+  panelDuyettranhSubtitle: string;
+  reviewLockedTitleTemplate: string;
+  reviewLockedSubtitle: string;
+  reviewUnlockBtn: string;
+  reviewEmptyText: string;
+  reviewPendingBadge: string;
+
+  // 7. Gop Idea Panel & Detail Modal
+  panelIdeaTitle: string;
+  panelIdeaSubtitle: string;
+  ideaSendTabText: string;
+  ideaReadTabTemplate: string;
+  ideaContentPlaceholder: string;
+  ideaAuthorPlaceholder: string;
+  ideaSubmitBtn: string;
+  ideaSubmittingBtn: string;
+  ideaSuccessText: string;
+  ideaListTitleTemplate: string;
+  ideaListSubtitle: string;
+  ideaRefreshBtn: string;
+  ideaEmptyText: string;
+  ideaEmptyWriteFirstBtn: string;
+  ideaReadBigText: string;
+  ideaLikeBtn: string;
+  ideaLikedBtn: string;
+  ideaAnonymousName: string;
+  ideaModalHeaderLabel: string;
+  ideaModalFromPrefix: string;
+  ideaModalLikeHint: string;
+  ideaModalLikedHint: string;
+  ideaModalCommentsHeadingTemplate: string;
+  ideaModalCommentsEmpty: string;
+  ideaModalGuestReplyNotice: string;
+  ideaModalGuestUnlockBtn: string;
+
+  // 8. Sth about char, Partners, Playlist & Announcement History
+  panelNotesTitle: string;
+  panelNotesSubtitle: string;
+  notesSearchPlaceholder: string;
+  notesEmptyTitle: string;
+  notesEmptyGuestSubtitle: string;
+  notesCardCountTemplate: string;
+  notesCardViewListDesktop: string;
+  notesCardViewListMobile: string;
+  notesDetailSubheaderTemplate: string;
+  notesDetailEmptyTitleTemplate: string;
+  notesDetailEmptyGuestSubtitle: string;
+  notesModalUpdatedPrefix: string;
+  panelPartnersTitle: string;
+  panelPartnersSubtitle: string;
+  partnersCountTemplate: string;
+  partnersMissingFbTemplate: string;
+  partnersMissingDcTemplate: string;
+  panelPlaylistTitle: string;
+  panelPlaylistSubtitle: string;
+  playlistExpandBtn: string;
+  playlistSearchPlaceholder: string;
+  playlistPreviewBadge: string;
+  playlistAutoLookupBadge: string;
+  playlistModalTitleTemplate: string;
+  playlistModalSubtitle: string;
+  playlistModalFooter: string;
+  annHistoryModalTitleTemplate: string;
+  annHistoryModalSubtitle: string;
+  annHistoryEmptyTitle: string;
+  annHistoryEmptyGuestSubtitle: string;
+  annHistoryLiveBadge: string;
 }
 
 export interface AnnouncementItem {

@@ -66,4 +66,6 @@ test('firestore.rules enforces Eight Pillars security guards and avoids anti-pat
   assert.ok(rulesText.includes("isOptionalString(data, 'adminNote', 300)"));
   assert.ok(blueprint.entities.AquariumConfig.properties.announcementHistory);
   assert.ok(rulesText.includes('isValidAnnouncementHistory('));
+  assert.ok(rulesText.includes('data.siteTitles.size() <= 300'));
+  assert.ok(!rulesText.includes('data.siteTitles.size() <= 80'));
 });

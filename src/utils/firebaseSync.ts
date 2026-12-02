@@ -130,7 +130,7 @@ function sanitizeSiteTitlesForFirestore(titles: Record<string, string>): Record<
   const merged = mergeSiteTitles(titles);
   const out: Record<string, string> = {};
   for (const [key, val] of Object.entries(merged)) {
-    out[key] = clampStr(val, 300);
+    out[key] = clampStr(val, 500);
   }
   return out;
 }

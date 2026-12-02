@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Artwork, Character, SiteTitles, ThemeMode } from '../types';
 import { validateArtworkInput, canDeleteArtwork } from '../utils/logic';
-import { DEFAULT_SITE_TITLES } from '../utils/titles';
+import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
 import { compressImageFileToDataUrl } from '../utils/image';
 import { VictorianBotanicalFrame } from './VictorianBotanicalFrame';
 import { EditableTitle } from './EditableTitle';
@@ -203,13 +203,24 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
         {/* Pastel Title Bar (Lineless) */}
         <div className="px-4 sm:px-6 py-3 bg-[#DDF1FA] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              onClick={onBack}
-              className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-xs font-display font-bold flex items-center gap-1.5 lineless-btn cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Quay lại</span>
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={onBack}
+                className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-xs font-display font-bold flex items-center gap-1.5 lineless-btn cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{titles.openedBackBtnText}</span>
+              </button>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.openedBackBtnText}
+                  onSave={(val) => onUpdateTitle?.('openedBackBtnText', val)}
+                  isEditable={canEdit}
+                  editLabel="chữ nút Quay lại"
+                />
+              )}
+            </div>
             <div className="flex items-center gap-1.5 min-w-0">
               <Palette className="w-4 h-4 shrink-0 text-[#367ADF]" />
               <EditableTitle
@@ -257,13 +268,24 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
               />
             </div>
 
-            <button
-              onClick={() => setIsUploadOpen(true)}
-              className="px-4 py-2.5 rounded-2xl bg-[#9EC5FE] hover:bg-[#82B4FC] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 lineless-btn cursor-pointer self-start sm:self-auto shrink-0"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Đăng tranh mới</span>
-            </button>
+            <div className="flex items-center gap-1 self-start sm:self-auto shrink-0">
+              <button
+                onClick={() => setIsUploadOpen(true)}
+                className="px-4 py-2.5 rounded-2xl bg-[#9EC5FE] hover:bg-[#82B4FC] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 lineless-btn cursor-pointer shrink-0"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{titles.fullGalleryUploadBtn}</span>
+              </button>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.fullGalleryUploadBtn}
+                  onSave={(val) => onUpdateTitle?.('fullGalleryUploadBtn', val)}
+                  isEditable={canEdit}
+                  editLabel="chữ nút Đăng tranh mới"
+                />
+              )}
+            </div>
           </div>
 
           {isAdminLoggedIn && (
@@ -326,7 +348,7 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
                           {art.characterName}
                         </h3>
                         <p className="text-xs font-handwriting text-[#7A4B3A]">
-                          Họa nô: {art.artistName}
+                          {titles.khoanhArtistPrefix} {art.artistName}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 pt-1">
@@ -352,29 +374,63 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
             </div>
           ) : activeCharacterFolder === null ? (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-[20px] bg-[#FFFDF9]/90 inline-block shadow-xs">
-                <h2 className="font-display text-xl font-bold text-[#5C3A2E]">
-                  Danh sách nhân vật trong kho ảnh
-                </h2>
-                <p className="text-xs font-handwriting font-semibold text-[#7A4B3A]">
-                  Nhấp vào tên nhân vật để xem các tác phẩm đã được duyệt
-                </p>
+              <div className="p-3.5 rounded-[20px] bg-[#FFFDF9]/90 inline-block shadow-xs space-y-0.5">
+                <EditableTitle
+                  as="h2"
+                  value={titles.fullGalleryFolderHeading}
+                  onSave={(val) => onUpdateTitle?.('fullGalleryFolderHeading', val)}
+                  isEditable={canEdit}
+                  editLabel="tiêu đề danh sách nhân vật Kho Ảnh"
+                  className="font-display text-xl font-bold text-[#5C3A2E]"
+                />
+                <EditableTitle
+                  as="p"
+                  value={titles.fullGalleryFolderSubheading}
+                  onSave={(val) => onUpdateTitle?.('fullGalleryFolderSubheading', val)}
+                  isEditable={canEdit}
+                  editLabel="phụ đề danh sách nhân vật Kho Ảnh"
+                  className="text-xs font-handwriting font-semibold text-[#7A4B3A]"
+                />
               </div>
 
               {characterFolders.length === 0 ? (
-                <div className="p-12 text-center rounded-[26px] bg-[#FFFDF9]/95 lineless-card">
-                  <Palette className="w-12 h-12 mx-auto mb-3 text-[#FF9EC7]" />
-                  <p className="font-display font-bold text-lg mb-1">Chưa có bức ảnh nào ở đây.</p>
-                  <p className="text-xs font-body max-w-sm mx-auto mb-4 text-[#7A4B3A]">
-                    Hãy là họa nô đầu tiên đăng tải bức tranh tuyệt đẹp cho nhân vật yêu thích của bạn!
-                  </p>
-                  <button
-                    onClick={() => setIsUploadOpen(true)}
-                    className="px-5 py-2.5 rounded-2xl bg-[#FFB6D9] hover:bg-[#FF9EC7] text-[#5C3A2E] text-xs font-display font-bold inline-flex items-center gap-2 cursor-pointer lineless-btn"
-                  >
-                    <PlusCircle className="w-4 h-4" />
-                    <span>Đăng tranh ngay</span>
-                  </button>
+                <div className="p-12 text-center rounded-[26px] bg-[#FFFDF9]/95 lineless-card space-y-2">
+                  <Palette className="w-12 h-12 mx-auto mb-1 text-[#FF9EC7]" />
+                  <EditableTitle
+                    as="p"
+                    value={titles.fullGalleryEmptyTitle}
+                    onSave={(val) => onUpdateTitle?.('fullGalleryEmptyTitle', val)}
+                    isEditable={canEdit}
+                    editLabel="tiêu đề khi Kho Ảnh trống"
+                    className="font-display font-bold text-lg"
+                  />
+                  <EditableTitle
+                    as="p"
+                    multiline
+                    value={titles.fullGalleryEmptySubtitle}
+                    onSave={(val) => onUpdateTitle?.('fullGalleryEmptySubtitle', val)}
+                    isEditable={canEdit}
+                    editLabel="mô tả khi Kho Ảnh trống"
+                    className="text-xs font-body max-w-sm mx-auto text-[#7A4B3A]"
+                  />
+                  <div className="pt-2 inline-flex items-center gap-1.5">
+                    <button
+                      onClick={() => setIsUploadOpen(true)}
+                      className="px-5 py-2.5 rounded-2xl bg-[#FFB6D9] hover:bg-[#FF9EC7] text-[#5C3A2E] text-xs font-display font-bold inline-flex items-center gap-2 cursor-pointer lineless-btn"
+                    >
+                      <PlusCircle className="w-4 h-4" />
+                      <span>{titles.fullGalleryEmptyBtn}</span>
+                    </button>
+                    {canEdit && (
+                      <EditableTitle
+                        iconOnly
+                        value={titles.fullGalleryEmptyBtn}
+                        onSave={(val) => onUpdateTitle?.('fullGalleryEmptyBtn', val)}
+                        isEditable={canEdit}
+                        editLabel="chữ nút Đăng tranh ngay"
+                      />
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -402,9 +458,11 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
                         <div className="absolute inset-0 bg-gradient-to-t from-[#5C3A2E]/65 via-transparent to-transparent" />
                         <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-white">
                           <span className="text-[11px] font-display font-bold px-2.5 py-0.5 rounded-xl bg-[#5C3A2E]/75">
-                            {folder.count} tác phẩm
+                            {formatCountText(titles.fullGalleryCardCountTemplate, folder.count)}
                           </span>
-                          <span className="text-xs font-handwriting font-semibold">Xem →</span>
+                          <span className="text-xs font-handwriting font-semibold">
+                            {titles.fullGalleryViewText}
+                          </span>
                         </div>
                       </div>
                       <h3 className="font-display text-lg font-bold text-[#5C3A2E] group-hover:text-[#D1477A] transition-colors">
@@ -418,16 +476,34 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
           ) : (
             <div className="space-y-4 animate-fade-in">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  onClick={() => setActiveCharacterFolder(null)}
-                  className="px-3.5 py-2 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] lineless-btn cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Danh sách nhân vật</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setActiveCharacterFolder(null)}
+                    className="px-3.5 py-2 rounded-2xl text-xs font-display font-bold flex items-center gap-1.5 bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] lineless-btn cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{titles.fullGalleryBackListBtn}</span>
+                  </button>
+                  {canEdit && (
+                    <EditableTitle
+                      iconOnly
+                      value={titles.fullGalleryBackListBtn}
+                      onSave={(val) => onUpdateTitle?.('fullGalleryBackListBtn', val)}
+                      isEditable={canEdit}
+                      editLabel="chữ nút Danh sách nhân vật"
+                    />
+                  )}
+                </div>
 
-                <h2 className="font-display text-xl font-bold text-[#5C3A2E] px-3.5 py-1.5 rounded-2xl bg-[#FFFDF9]/95 shadow-xs">
-                  Nhân vật: <span className="underline decoration-[#FF9EC7] decoration-2">{activeCharacterFolder}</span>
+                <h2 className="font-display text-xl font-bold text-[#5C3A2E] px-3.5 py-1.5 rounded-2xl bg-[#FFFDF9]/95 shadow-xs flex items-center gap-1.5">
+                  <EditableTitle
+                    value={titles.khoanhCharPrefix}
+                    onSave={(val) => onUpdateTitle?.('khoanhCharPrefix', val)}
+                    isEditable={canEdit}
+                    editLabel="tiền tố Nhân vật"
+                    className="inline"
+                  />
+                  <span className="underline decoration-[#FF9EC7] decoration-2">{activeCharacterFolder}</span>
                 </h2>
               </div>
 
@@ -472,7 +548,8 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
 
                         <div className="flex items-center justify-between">
                           <p className="text-xs font-handwriting font-semibold text-[#7A4B3A]">
-                            Họa nô: <span className="text-[#5C3A2E] font-bold">{art.artistName}</span>
+                            {titles.khoanhArtistPrefix}{' '}
+                            <span className="text-[#5C3A2E] font-bold">{art.artistName}</span>
                           </p>
                           <button
                             onClick={() => setDeletingArt(art)}
@@ -501,7 +578,14 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
         >
           <VictorianBotanicalFrame className="w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 mb-4">
-              <h2 className="font-display text-xl font-bold text-[#5C3A2E]">🎨 Đăng Tác Phẩm Mới</h2>
+              <EditableTitle
+                as="h2"
+                value={titles.fullGalleryUploadModalTitle}
+                onSave={(val) => onUpdateTitle?.('fullGalleryUploadModalTitle', val)}
+                isEditable={canEdit}
+                editLabel="tiêu đề cửa sổ Đăng Tác Phẩm Mới"
+                className="font-display text-xl font-bold text-[#5C3A2E]"
+              />
               <button
                 onClick={() => setIsUploadOpen(false)}
                 className="p-1.5 rounded-2xl bg-[#E8F5FC] hover:bg-[#9EC5FE] cursor-pointer lineless-btn"
@@ -597,7 +681,7 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
                 className="w-full py-3 rounded-2xl bg-[#9EC5FE] hover:bg-[#7FB3FE] text-[#5C3A2E] text-xs font-display font-bold flex items-center justify-center gap-2 cursor-pointer lineless-btn"
               >
                 <Upload className="w-4 h-4" />
-                <span>Gửi tranh chờ duyệt</span>
+                <span>{titles.hoanoSubmitBtn}</span>
               </button>
             </form>
           </VictorianBotanicalFrame>
@@ -621,7 +705,7 @@ export const ArtGalleryView: React.FC<ArtGalleryViewProps> = ({
             <div className="text-center mt-3 text-[#5C3A2E]">
               <h3 className="font-display font-bold text-2xl">{selectedArtwork.characterName}</h3>
               <p className="text-xs font-handwriting font-semibold text-[#7A4B3A]">
-                Họa nô: {selectedArtwork.artistName}
+                {titles.khoanhArtistPrefix} {selectedArtwork.artistName}
               </p>
             </div>
             <button

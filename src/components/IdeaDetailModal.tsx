@@ -10,8 +10,10 @@ import {
   AlertCircle,
   CheckCircle,
 } from 'lucide-react';
-import { IdeaSubmission } from '../types';
+import { IdeaSubmission, SiteTitles } from '../types';
+import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
 import { checkAdminPassword, validateAdminIdeaComment } from '../utils/logic';
+import { EditableTitle } from './EditableTitle';
 
 interface IdeaDetailModalProps {
   idea: IdeaSubmission | null;
@@ -25,6 +27,9 @@ interface IdeaDetailModalProps {
   ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   isAdminLoggedIn: boolean;
   onAdminUnlock?: () => void;
+  titles?: SiteTitles;
+  isEditMode?: boolean;
+  onUpdateTitle?: <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => void;
 }
 
 export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
@@ -35,7 +40,11 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
   onCommentIdea,
   isAdminLoggedIn,
   onAdminUnlock,
+  titles = DEFAULT_SITE_TITLES,
+  isEditMode = false,
+  onUpdateTitle,
 }) => {
+  const canEdit = Boolean(isEditMode && onUpdateTitle);
   const [isHeartPopping, setIsHeartPopping] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
@@ -132,14 +141,19 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
         {/* Top Header */}
         <div className="px-4 sm:px-5 py-3 bg-[#E8F5FC] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#367ADF] block">
-              💌 Bưu thiếp góp idea
-            </span>
+            <EditableTitle
+              value={titles.ideaModalHeaderLabel}
+              onSave={(val) => onUpdateTitle?.('ideaModalHeaderLabel', val)}
+              isEditable={canEdit}
+              editLabel="nhãn đầu cửa sổ xem thư idea"
+              className="text-[11px] font-display font-bold uppercase tracking-wider text-[#367ADF] block"
+            />
             <h3
               id="idea-detail-modal-title"
-              className="font-display font-extrabold text-sm sm:text-base text-[#5C3A2E] truncate"
+              className="font-display font-extrabold text-sm sm:text-base text-[#5C3A2E] truncate flex items-center gap-1"
             >
-              Từ: {idea.author?.trim() || 'Ẩn danh'}
+              <span>{titles.ideaModalFromPrefix}</span>
+              <span className="truncate">{idea.author?.trim() || titles.ideaAnonymousName}</span>
             </h3>
           </div>
           <button
@@ -173,7 +187,7 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
               </div>
               <div className="pr-[21%] pt-1.5 border-t border-dashed border-[#C7B3AA]/75 flex items-center justify-between gap-2 text-[11px] sm:text-xs font-handwriting text-[#7A4B3A]">
                 <strong className="font-display text-[#5C3A2E] truncate">
-                  {idea.author?.trim() || 'Ẩn danh'}
+                  {idea.author?.trim() || titles.ideaAnonymousName}
                 </strong>
                 <span className="shrink-0">
                   {new Date(idea.createdAt || Date.now()).toLocaleDateString('vi-VN')}
@@ -184,11 +198,15 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
 
           {/* Interactive Heart Reaction Bar (For All Users - 1 Like Per Person) */}
           <div className="rounded-[22px] bg-[#FFFDF9]/96 p-3.5 lineless-card flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-handwriting font-semibold text-[#7A4B3A]">
-              {isLiked
-                ? 'Bạn đã thả tim cho ý tưởng này (bấm lại nếu muốn bỏ tim).'
-                : 'Thích ý tưởng này? Mỗi người có thể thả 1 tim ủng hộ nhé!'}
-            </div>
+            <EditableTitle
+              value={isLiked ? titles.ideaModalLikedHint : titles.ideaModalLikeHint}
+              onSave={(val) =>
+                onUpdateTitle?.(isLiked ? 'ideaModalLikedHint' : 'ideaModalLikeHint', val)
+              }
+              isEditable={canEdit}
+              editLabel="gợi ý thả tim cửa sổ xem thư"
+              className="text-xs font-handwriting font-semibold text-[#7A4B3A]"
+            />
             <button
               type="button"
               onClick={handleHeartClick}
@@ -210,7 +228,7 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
                   isLiked ? 'fill-[#E03574] text-[#E03574]' : 'text-[#C86B8B] fill-transparent'
                 } ${isHeartPopping ? 'animate-heart-pop' : ''}`}
               />
-              <span>{isLiked ? 'Đã tim' : 'Thả tim'}</span>
+              <span>{isLiked ? titles.ideaLikedBtn : titles.ideaLikeBtn}</span>
               <span
                 data-testid="idea-modal-likes-count"
                 className="px-2 py-0.5 rounded-full bg-[#FFFDF9] text-xs tabular-nums"
@@ -228,7 +246,13 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 text-xs sm:text-sm font-display font-extrabold text-[#5C3A2E]">
                 <MessageSquare className="w-4 h-4 text-[#367ADF]" />
-                <span>Bình luận của Chủ Web ({ownerComments.length})</span>
+                <EditableTitle
+                  value={titles.ideaModalCommentsHeadingTemplate}
+                  onSave={(val) => onUpdateTitle?.('ideaModalCommentsHeadingTemplate', val)}
+                  isEditable={canEdit}
+                  editLabel="tiêu đề bình luận Chủ Web"
+                  renderDisplay={(tmpl) => formatCountText(tmpl, ownerComments.length)}
+                />
               </div>
               {isAdminLoggedIn && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#A8E6CF] text-[10px] font-display font-bold text-[#245C46]">
@@ -239,9 +263,14 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
             </div>
 
             {ownerComments.length === 0 ? (
-              <p className="text-xs font-handwriting text-[#7A4B3A] italic">
-                Chủ web chưa để lại bình luận nào cho idea này.
-              </p>
+              <EditableTitle
+                as="p"
+                value={titles.ideaModalCommentsEmpty}
+                onSave={(val) => onUpdateTitle?.('ideaModalCommentsEmpty', val)}
+                isEditable={canEdit}
+                editLabel="chữ khi chủ web chưa bình luận"
+                className="text-xs font-handwriting text-[#7A4B3A] italic"
+              />
             ) : (
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                 {ownerComments.map((cmt) => (
@@ -312,7 +341,7 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
                 {!showAdminUnlock ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-body text-[#7A4B3A]">
-                      Chỉ chủ web / Admin mới có quyền viết bình luận.
+                      {titles.ideaModalGuestReplyNotice}
                     </span>
                     {onAdminUnlock && (
                       <button
@@ -321,7 +350,7 @@ export const IdeaDetailModal: React.FC<IdeaDetailModalProps> = ({
                         className="px-3 py-1.5 rounded-xl bg-[#FFF3CC] hover:bg-[#FFE885] text-[#5C3A2E] text-[11px] font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn"
                       >
                         <Lock className="w-3 h-3" />
-                        <span>Chủ web đăng nhập để bình luận</span>
+                        <span>{titles.ideaModalGuestUnlockBtn}</span>
                       </button>
                     )}
                   </div>

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Character, CharacterNote, SiteTitles } from '../types';
 import { validateCharacterNoteInput, buildSthAboutCharSummaries } from '../utils/logic';
-import { DEFAULT_SITE_TITLES } from '../utils/titles';
+import { DEFAULT_SITE_TITLES, formatCountText, formatTemplate } from '../utils/titles';
 import { compressImageFileToDataUrl } from '../utils/image';
 import { EditableTitle } from './EditableTitle';
 
@@ -486,16 +486,27 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
 
           {/* Search Bar Only (Tags bar removed) */}
           <div className="p-3.5 sm:p-4 rounded-[24px] bg-[#E8F5FC]/95 lineless-card">
-            <div className="relative w-full">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7A4B3A]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm tên nhân vật hoặc tiêu đề bài viết..."
-                aria-label="Tìm kiếm nhân vật trong Sth about char"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs sm:text-sm font-body text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)] focus:ring-2 focus:ring-[#8ECAE6]"
-              />
+            <div className="relative w-full flex items-center gap-1.5">
+              <div className="relative flex-1 min-w-0">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7A4B3A]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={titles.notesSearchPlaceholder}
+                  aria-label={titles.notesSearchPlaceholder}
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs sm:text-sm font-body text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)] focus:ring-2 focus:ring-[#8ECAE6]"
+                />
+              </div>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.notesSearchPlaceholder}
+                  onSave={(val) => onUpdateTitle?.('notesSearchPlaceholder', val)}
+                  isEditable={canEdit}
+                  editLabel="placeholder tìm kiếm Sth about char"
+                />
+              )}
             </div>
           </div>
 
@@ -503,14 +514,23 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
           {displayedCharCards.length === 0 ? (
             <div className="p-8 text-center rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-2">
               <BookOpen className="w-8 h-8 mx-auto text-[#FF9EC7]" />
-              <p className="font-display font-bold text-base text-[#5C3A2E]">
-                Chưa có ô nhân vật nào phù hợp.
-              </p>
-              <p className="text-xs font-handwriting text-[#7A4B3A]">
-                {isAdminLoggedIn
-                  ? 'Hãy thêm nhân vật trong Danh sách nhân vật hoặc bấm "Viết thêm trang sổ" để tạo bài đầu tiên!'
-                  : 'Admin sẽ sớm cập nhật thêm thông tin về các nhân vật tại đây.'}
-              </p>
+              <EditableTitle
+                as="p"
+                value={titles.notesEmptyTitle}
+                onSave={(val) => onUpdateTitle?.('notesEmptyTitle', val)}
+                isEditable={canEdit}
+                editLabel="tiêu đề khi Sth about char trống"
+                className="font-display font-bold text-base text-[#5C3A2E]"
+              />
+              {isAdminLoggedIn ? (
+                <p className="text-xs font-handwriting text-[#7A4B3A]">
+                  Hãy thêm nhân vật trong Danh sách nhân vật hoặc bấm "Viết thêm trang sổ" để tạo bài đầu tiên!
+                </p>
+              ) : (
+                <p className="text-xs font-handwriting text-[#7A4B3A]">
+                  {titles.notesEmptyGuestSubtitle}
+                </p>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
@@ -541,7 +561,7 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
                       {/* Top: Article Count */}
                       <div className="w-full flex items-center justify-center">
                         <span className="text-[9.5px] sm:text-[11px] font-display font-bold text-[#3D72B4] tabular-nums whitespace-nowrap">
-                          {card.notesCount} bài viết
+                          {formatCountText(titles.notesCardCountTemplate, card.notesCount)}
                         </span>
                       </div>
 
@@ -554,8 +574,8 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
 
                       {/* Bottom: Open Action */}
                       <div className="w-full pt-1 border-t border-dashed border-[#9EC8F2]/75 text-[9.5px] sm:text-[11px] font-display font-bold text-[#2C62A6] flex items-center justify-center group-hover:translate-x-0.5 transition-transform whitespace-nowrap">
-                        <span className="hidden sm:inline">Xem danh sách →</span>
-                        <span className="sm:hidden">Xem →</span>
+                        <span className="hidden sm:inline">{titles.notesCardViewListDesktop}</span>
+                        <span className="sm:hidden">{titles.notesCardViewListMobile}</span>
                       </div>
                     </div>
                   </button>
@@ -574,23 +594,40 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
           {/* Prominent Top Bar with Clear Back Arrow */}
           <div className="px-4 sm:px-5 py-3.5 bg-[#E8F5FC] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={handleBackToCharSquares}
-                aria-label="Quay lại danh sách ô vuông nhân vật"
-                className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn active:scale-95 transition-colors shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Quay lại</span>
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleBackToCharSquares}
+                  aria-label="Quay lại danh sách ô vuông nhân vật"
+                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn active:scale-95 transition-colors shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>{titles.openedBackBtnText}</span>
+                </button>
+                {canEdit && (
+                  <EditableTitle
+                    iconOnly
+                    value={titles.openedBackBtnText}
+                    onSave={(val) => onUpdateTitle?.('openedBackBtnText', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ nút Quay lại"
+                  />
+                )}
+              </div>
 
               <div className="min-w-0">
                 <h2 className="font-display font-extrabold text-base sm:text-xl text-[#5C3A2E] truncate">
                   📖 {activeCharSummary?.name}
                 </h2>
-                <p className="text-[11px] font-body font-bold text-[#7A4B3A] tabular-nums">
-                  {activeCharNotes.length} bài viết · Chạm vào tiêu đề để đọc chi tiết
-                </p>
+                <EditableTitle
+                  as="p"
+                  value={titles.notesDetailSubheaderTemplate}
+                  onSave={(val) => onUpdateTitle?.('notesDetailSubheaderTemplate', val)}
+                  isEditable={canEdit}
+                  editLabel="phụ đề trang bài viết"
+                  renderDisplay={(val) => formatCountText(val, activeCharNotes.length)}
+                  className="text-[11px] font-body font-bold text-[#7A4B3A] tabular-nums"
+                />
               </div>
             </div>
 
@@ -610,14 +647,26 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
             {activeCharNotes.length === 0 ? (
               <div className="p-8 text-center rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-2">
                 <BookOpen className="w-8 h-8 mx-auto text-[#FF9EC7]" />
-                <p className="font-display font-bold text-base text-[#5C3A2E]">
-                  {activeCharSummary?.name} chưa có bài viết nào.
-                </p>
-                <p className="text-xs font-handwriting text-[#7A4B3A]">
-                  {isAdminLoggedIn
-                    ? 'Bấm nút "Viết thêm" ở góc trên để thêm bài viết mới cho nhân vật này!'
-                    : 'Admin sẽ sớm bổ sung thêm bài viết cho nhân vật này.'}
-                </p>
+                <EditableTitle
+                  as="p"
+                  value={titles.notesDetailEmptyTitleTemplate}
+                  onSave={(val) => onUpdateTitle?.('notesDetailEmptyTitleTemplate', val)}
+                  isEditable={canEdit}
+                  editLabel="chữ khi nhân vật chưa có bài viết"
+                  renderDisplay={(val) =>
+                    formatTemplate(val, { name: activeCharSummary?.name || '' })
+                  }
+                  className="font-display font-bold text-base text-[#5C3A2E]"
+                />
+                {isAdminLoggedIn ? (
+                  <p className="text-xs font-handwriting text-[#7A4B3A]">
+                    Bấm nút "Viết thêm" ở góc trên để thêm bài viết mới cho nhân vật này!
+                  </p>
+                ) : (
+                  <p className="text-xs font-handwriting text-[#7A4B3A]">
+                    {titles.notesDetailEmptyGuestSubtitle}
+                  </p>
+                )}
               </div>
             ) : (
               /* Clean List of Clickable Titles ONLY */
@@ -751,12 +800,20 @@ export const SthAboutCharPanel: React.FC<SthAboutCharPanelProps> = ({
                     >
                       {activeModalNote.title}
                     </h3>
-                    <p className="text-[11px] font-body font-semibold text-[#7A4B3A] tabular-nums">
-                      Cập nhật:{' '}
-                      {new Date(
-                        activeModalNote.updatedAt || activeModalNote.createdAt
-                      ).toLocaleDateString('vi-VN')}
-                    </p>
+                    <div className="flex items-center gap-1.5 text-[11px] font-body font-semibold text-[#7A4B3A] tabular-nums">
+                      <EditableTitle
+                        value={titles.notesModalUpdatedPrefix}
+                        onSave={(val) => onUpdateTitle?.('notesModalUpdatedPrefix', val)}
+                        isEditable={canEdit}
+                        editLabel="tiền tố Cập nhật bài viết"
+                        className="inline"
+                      />
+                      <span>
+                        {new Date(
+                          activeModalNote.updatedAt || activeModalNote.createdAt
+                        ).toLocaleDateString('vi-VN')}
+                      </span>
+                    </div>
                   </div>
 
                   <p className="font-handwriting text-base sm:text-[17px] text-[#5C3A2E] leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">

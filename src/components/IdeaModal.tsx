@@ -9,10 +9,12 @@ import {
   MessageSquare,
   Maximize2,
 } from 'lucide-react';
-import { ThemeMode, IdeaSubmission } from '../types';
+import { ThemeMode, IdeaSubmission, SiteTitles } from '../types';
+import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
 import { validateIdeaLetterContent, deriveIdeaTitle } from '../utils/logic';
 import { VictorianBotanicalFrame } from './VictorianBotanicalFrame';
 import { IdeaDetailModal } from './IdeaDetailModal';
+import { EditableTitle } from './EditableTitle';
 
 interface IdeaModalProps {
   isOpen: boolean;
@@ -29,6 +31,9 @@ interface IdeaModalProps {
   isAdminLoggedIn?: boolean;
   onAdminUnlock?: () => void;
   theme?: ThemeMode;
+  titles?: SiteTitles;
+  isEditMode?: boolean;
+  onUpdateTitle?: <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => void;
 }
 
 export const IdeaModal: React.FC<IdeaModalProps> = ({
@@ -41,7 +46,11 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
   onCommentIdea,
   isAdminLoggedIn = false,
   onAdminUnlock,
+  titles = DEFAULT_SITE_TITLES,
+  isEditMode = false,
+  onUpdateTitle,
 }) => {
+  const canEdit = Boolean(isEditMode && onUpdateTitle);
   const [activeTab, setActiveTab] = useState<'send' | 'read'>('send');
   const [content, setContent] = useState('');
   const [author, setAuthor] = useState('');
@@ -90,7 +99,7 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
 
       setStatusMessage({
         type: 'success',
-        text: 'Đã gửi idea lên lá thư và lưu vào kho dữ liệu của tiệm!',
+        text: titles.ideaSuccessText,
       });
       setContent('');
       setAuthor('');
@@ -112,11 +121,17 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
     >
       <VictorianBotanicalFrame className="w-full max-w-2xl max-h-[92vh] flex flex-col my-auto">
         <div className="flex items-center justify-between px-4 py-3 mb-2 rounded-[22px] bg-[#EDF5FF]">
-          <div className="flex items-center gap-2">
-            <Feather className="w-4 h-4 text-[#5C3A2E]" />
-            <h2 id="idea-modal-title" className="font-display font-bold text-base sm:text-lg text-[#5C3A2E]">
-              Góp Idea
-            </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <Feather className="w-4 h-4 text-[#5C3A2E] shrink-0" />
+            <EditableTitle
+              as="h2"
+              value={titles.panelIdeaTitle}
+              onSave={(val) => onUpdateTitle?.('panelIdeaTitle', val)}
+              isEditable={canEdit}
+              editLabel="tiêu đề cửa sổ Góp Idea"
+              className="font-display font-bold text-base sm:text-lg text-[#5C3A2E]"
+              renderDisplay={(val) => <span id="idea-modal-title">{val}</span>}
+            />
           </div>
           <button
             type="button"
@@ -129,27 +144,45 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
         </div>
 
         <div className="p-2 sm:p-4 overflow-y-auto space-y-4">
-          <div className="flex items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('send')}
-              className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-1.5 cursor-pointer lineless-btn ${
-                activeTab === 'send' ? 'bg-[#FF9EC7] text-[#5C3A2E]' : 'bg-[#FFFDF9] text-[#7A4B3A]'
-              }`}
-            >
-              <Feather className="w-3.5 h-3.5" />
-              <span>Gửi idea</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('read')}
-              className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-1.5 cursor-pointer lineless-btn ${
-                activeTab === 'read' ? 'bg-[#9EC5FE] text-[#5C3A2E]' : 'bg-[#FFFDF9] text-[#7A4B3A]'
-              }`}
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>Đọc idea ({ideas.length})</span>
-            </button>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap">
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('send')}
+                className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-1.5 cursor-pointer lineless-btn ${
+                  activeTab === 'send' ? 'bg-[#FF9EC7] text-[#5C3A2E]' : 'bg-[#FFFDF9] text-[#7A4B3A]'
+                }`}
+              >
+                <Feather className="w-3.5 h-3.5" />
+                <span>{titles.ideaSendTabText}</span>
+              </button>
+              <EditableTitle
+                iconOnly
+                value={titles.ideaSendTabText}
+                onSave={(val) => onUpdateTitle?.('ideaSendTabText', val)}
+                isEditable={canEdit}
+                editLabel="chữ tab Gửi idea"
+              />
+            </div>
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('read')}
+                className={`min-h-[40px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-1.5 cursor-pointer lineless-btn ${
+                  activeTab === 'read' ? 'bg-[#9EC5FE] text-[#5C3A2E]' : 'bg-[#FFFDF9] text-[#7A4B3A]'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>{formatCountText(titles.ideaReadTabTemplate, ideas.length)}</span>
+              </button>
+              <EditableTitle
+                iconOnly
+                value={titles.ideaReadTabTemplate}
+                onSave={(val) => onUpdateTitle?.('ideaReadTabTemplate', val)}
+                isEditable={canEdit}
+                editLabel="chữ tab Đọc idea"
+              />
+            </div>
           </div>
 
           {activeTab === 'send' ? (
@@ -184,7 +217,7 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
                       aria-label="Nội dung idea gửi lên lá thư"
                       value={content}
                       onChange={(e) => setContent(e.target.value)}
-                      placeholder="Viết idea của bạn vào đây..."
+                      placeholder={titles.ideaContentPlaceholder}
                       maxLength={5000}
                       className="w-full flex-1 min-h-0 resize-none bg-transparent text-[#5C3A2E] placeholder-[#9B7B6F]/55 font-handwriting text-sm sm:text-base leading-relaxed outline-none p-1.5 sm:p-2 rounded-lg focus:bg-[#FFFDF9]/45 transition-colors"
                     />
@@ -194,7 +227,7 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
                         aria-label="Tên người gửi (nếu muốn)"
                         value={author}
                         onChange={(e) => setAuthor(e.target.value)}
-                        placeholder="Tên bạn (nếu muốn)..."
+                        placeholder={titles.ideaAuthorPlaceholder}
                         maxLength={120}
                         className="w-full bg-transparent border-b border-dashed border-[#C7B3AA]/75 focus:border-[#5C3A2E] text-[#5C3A2E] placeholder-[#9B7B6F]/60 font-handwriting text-xs sm:text-sm outline-none py-1 px-1"
                       />
@@ -202,21 +235,35 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full min-h-[44px] py-2.5 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] disabled:opacity-60 text-[#5C3A2E] font-display font-bold text-sm lineless-btn cursor-pointer flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Mail className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Đang gửi...' : 'Gửi idea'}</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="flex-1 min-h-[44px] py-2.5 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] disabled:opacity-60 text-[#5C3A2E] font-display font-bold text-sm lineless-btn cursor-pointer flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>{isSubmitting ? titles.ideaSubmittingBtn : titles.ideaSubmitBtn}</span>
+                  </button>
+                  <EditableTitle
+                    iconOnly
+                    value={titles.ideaSubmitBtn}
+                    onSave={(val) => onUpdateTitle?.('ideaSubmitBtn', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ nút Gửi idea"
+                  />
+                </div>
               </form>
             </div>
           ) : (
             <div className="space-y-3">
               {ideas.length === 0 ? (
-                <div className="p-6 text-center rounded-2xl bg-[#FFFDF9] lineless-card text-xs font-body text-[#7A4B3A]">
-                  Chưa có idea nào được gửi.
+                <div className="p-6 text-center rounded-2xl bg-[#FFFDF9] lineless-card text-xs font-body text-[#7A4B3A] flex justify-center">
+                  <EditableTitle
+                    value={titles.ideaEmptyText}
+                    onSave={(val) => onUpdateTitle?.('ideaEmptyText', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ khi chưa có idea"
+                  />
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -238,7 +285,7 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
                           className="w-full text-left space-y-1.5 rounded-xl p-2 bg-[#FFF8FB] hover:bg-[#FFF0F6] transition-colors cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2 text-[11px] font-display font-bold text-[#7A4B3A]">
-                            <span className="truncate">💌 {idea.author || 'Ẩn danh'}</span>
+                            <span className="truncate">💌 {idea.author || titles.ideaAnonymousName}</span>
                             <Maximize2 className="w-3 h-3 text-[#367ADF] shrink-0" />
                           </div>
                           <p className="font-handwriting text-xs sm:text-sm leading-relaxed line-clamp-3 break-words">
@@ -303,6 +350,9 @@ export const IdeaModal: React.FC<IdeaModalProps> = ({
         }
         isAdminLoggedIn={isAdminLoggedIn}
         onAdminUnlock={onAdminUnlock}
+        titles={titles}
+        isEditMode={isEditMode}
+        onUpdateTitle={onUpdateTitle}
       />
     </div>
   );

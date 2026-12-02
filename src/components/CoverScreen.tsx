@@ -11,6 +11,7 @@ interface CoverScreenProps {
   titles?: SiteTitles;
   isAdminLoggedIn?: boolean;
   isEditMode?: boolean;
+  onToggleEditMode?: () => void;
   onUpdateTitle?: <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => void;
 }
 
@@ -19,6 +20,7 @@ export const CoverScreen: React.FC<CoverScreenProps> = ({
   titles = DEFAULT_SITE_TITLES,
   isAdminLoggedIn = false,
   isEditMode = false,
+  onToggleEditMode,
   onUpdateTitle,
 }) => {
   const starWallpaper = '/assets/aistudio/IMG_0072_13b948a0.jpeg';
@@ -48,16 +50,31 @@ export const CoverScreen: React.FC<CoverScreenProps> = ({
               className="font-display font-bold text-xs sm:text-sm text-[#5C3A2E] truncate"
             />
           </div>
-          <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-            <span className="w-6 h-6 rounded-full bg-[#FFFDF9]/95 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
-              <Heart className="w-3.5 h-3.5 fill-[#8ECAE6] text-[#5BAAD2]" />
-            </span>
-            <span className="w-6 h-6 rounded-full bg-[#FFFDF9]/95 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
-              <Heart className="w-3.5 h-3.5 fill-[#FFE885] text-[#F0B83A]" />
-            </span>
-            <span className="w-6 h-6 rounded-full bg-[#FFFDF9]/95 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
-              <Heart className="w-3.5 h-3.5 fill-[#A8E6CF] text-[#66C7A3]" />
-            </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isAdminLoggedIn && onToggleEditMode && (
+              <button
+                type="button"
+                onClick={onToggleEditMode}
+                className={`px-2 py-1 rounded-xl text-[10px] font-display font-bold cursor-pointer transition-colors shadow-2xs ${
+                  isEditMode
+                    ? 'bg-[#FFE885] text-[#5C3A2E]'
+                    : 'bg-[#FFFDF9]/90 hover:bg-[#FFE885] text-[#5C3A2E]'
+                }`}
+              >
+                {isEditMode ? 'Xong sửa bìa' : 'Sửa chữ bìa'}
+              </button>
+            )}
+            <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
+              <span className="w-6 h-6 rounded-full bg-[#FFFDF9]/95 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
+                <Heart className="w-3.5 h-3.5 fill-[#8ECAE6] text-[#5BAAD2]" />
+              </span>
+              <span className="w-6 h-6 rounded-full bg-[#FFFDF9]/95 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
+                <Heart className="w-3.5 h-3.5 fill-[#FFE885] text-[#F0B83A]" />
+              </span>
+              <span className="w-6 h-6 rounded-full bg-[#FFFDF9]/95 shadow-[0_2px_6px_rgba(92,58,46,0.1)] flex items-center justify-center">
+                <Heart className="w-3.5 h-3.5 fill-[#A8E6CF] text-[#66C7A3]" />
+              </span>
+            </div>
           </div>
         </div>
 

@@ -26,6 +26,7 @@ import {
   Cloud,
   Upload,
   Download,
+  Search,
 } from 'lucide-react';
 import {
   ThemeMode,
@@ -45,7 +46,7 @@ import {
   validateCharacterNoteInput,
   validatePartnerProfile,
 } from '../utils/logic';
-import { DEFAULT_SITE_TITLES } from '../utils/titles';
+import { DEFAULT_SITE_TITLES, SITE_TITLE_GROUPS } from '../utils/titles';
 import { CloudSyncStatus, getSyncStatusLabel } from '../utils/cloudSync';
 import { compressImageFileToDataUrl } from '../utils/image';
 import { VictorianBotanicalFrame } from './VictorianBotanicalFrame';
@@ -203,6 +204,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   // Site Titles Draft
   const [titlesDraft, setTitlesDraft] = useState<SiteTitles>(siteTitles);
   const [titlesSavedNotice, setTitlesSavedNotice] = useState<string | null>(null);
+  const [titlesSearch, setTitlesSearch] = useState('');
 
   // Cloud Sync UI state
   const [endpointDraft, setEndpointDraft] = useState<string>(customSyncEndpoint);
@@ -427,11 +429,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     e.preventDefault();
     const draft = partnerDrafts[partnerId];
     if (!draft) return;
+    const isThirdPartner = partnerId === 'partner-3' || partners[2]?.id === partnerId;
+    const nextDiscordUrl = isThirdPartner ? '' : (draft.discordUrl || '').trim();
     const check = validatePartnerProfile(
       draft.name,
       draft.avatarUrl,
       draft.facebookUrl,
-      draft.discordUrl
+      nextDiscordUrl
     );
     if (!check.valid) {
       setPartnerFeedback({ type: 'error', text: check.error || 'Dữ liệu chưa hợp lệ.' });
@@ -441,7 +445,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       name: draft.name.trim(),
       avatarUrl: (draft.avatarUrl || '').trim(),
       facebookUrl: (draft.facebookUrl || '').trim(),
-      discordUrl: (draft.discordUrl || '').trim(),
+      discordUrl: nextDiscordUrl,
     });
     void onSaveAndSync?.();
     setPartnerFeedback({ type: 'success', text: `Đã lưu & đồng bộ ${draft.name.trim()}!` });
@@ -498,88 +502,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     { id: 'partners', label: `Partners (${partners.length})`, icon: Users },
     { id: 'review', label: `Duyệt Tranh (${pendingArtworks.length})`, icon: ImageIcon },
     { id: 'connect', label: 'Connect & Idea', icon: Share2 },
-  ];
-
-  const titleFieldGroups: Array<{
-    groupLabel: string;
-    fields: Array<{ key: keyof SiteTitles; label: string }>;
-  }> = [
-    {
-      groupLabel: 'Trang bìa & Đầu trang',
-      fields: [
-        { key: 'coverBarTitle', label: 'Tiêu đề thanh cửa sổ trang bìa' },
-        { key: 'coverButtonText', label: 'Chữ nút bấm đĩa CD trang bìa' },
-        { key: 'headerBrandTitle', label: 'Tên thương hiệu trên Header' },
-        { key: 'headerVisitorPrefix', label: 'Nhãn bộ đếm khách' },
-        { key: 'welcomeEyebrow', label: 'Dòng giới thiệu nhỏ (Eyebrow)' },
-        { key: 'welcomeMainTitle', label: 'Tiêu đề lớn cửa tiệm' },
-        { key: 'welcomeQuote', label: 'Câu trích dẫn dưới tiêu đề' },
-        { key: 'connectLabel', label: 'Nhãn khu vực Connect' },
-        { key: 'announcementLabel', label: 'Nhãn thanh Thông báo' },
-        { key: 'musicPlayerLabel', label: 'Tiêu đề Máy Phát Nhạc (hỗ trợ {count})' },
-        { key: 'folderGridTitle', label: 'Tiêu đề lưới Thư Mục' },
-        { key: 'folderGridSubtitle', label: 'Mô tả lưới Thư Mục' },
-        { key: 'folderGridCountTemplate', label: 'Nhãn số lượng tệp ({count})' },
-        { key: 'footerText', label: 'Chữ chân trang (Footer)' },
-      ],
-    },
-    {
-      groupLabel: 'Tên & Phụ đề các Tệp Thư Mục',
-      fields: [
-        { key: 'folderCharactersTitle', label: 'Tệp 1 · Tên thư mục Nhân Vật' },
-        { key: 'folderCharactersSubtitle', label: 'Tệp 1 · Phụ đề ({count})' },
-        { key: 'folderCharactersHeader', label: 'Tệp 1 · Tiêu đề thanh khi mở' },
-        { key: 'folderRoleplayTitle', label: 'Tệp 2 · Tên thư mục Roleplay' },
-        { key: 'folderRoleplaySubtitle', label: 'Tệp 2 · Phụ đề' },
-        { key: 'folderRoleplayHeader', label: 'Tệp 2 · Tiêu đề thanh khi mở' },
-        { key: 'folderHoanoTitle', label: 'Tệp 3 · Tên thư mục Họa Nô' },
-        { key: 'folderHoanoSubtitle', label: 'Tệp 3 · Phụ đề ({count})' },
-        { key: 'folderHoanoHeader', label: 'Tệp 3 · Tiêu đề thanh khi mở' },
-        { key: 'folderKhoanhTitle', label: 'Tệp 4 · Tên thư mục Kho Ảnh' },
-        { key: 'folderKhoanhSubtitle', label: 'Tệp 4 · Phụ đề ({count})' },
-        { key: 'folderKhoanhHeader', label: 'Tệp 4 · Tiêu đề thanh khi mở' },
-        { key: 'folderIdeaTitle', label: 'Tệp 5 · Tên thư mục Góp Idea' },
-        { key: 'folderIdeaSubtitle', label: 'Tệp 5 · Phụ đề' },
-        { key: 'folderIdeaHeader', label: 'Tệp 5 · Tiêu đề thanh khi mở' },
-        { key: 'folderNotesTitle', label: 'Tệp 6 · Tên thư mục Sth about char' },
-        { key: 'folderNotesSubtitle', label: 'Tệp 6 · Phụ đề ({count})' },
-        { key: 'folderNotesHeader', label: 'Tệp 6 · Tiêu đề thanh khi mở' },
-        { key: 'folderPartnersTitle', label: 'Tệp Partners · Tên thư mục' },
-        { key: 'folderPartnersSubtitle', label: 'Tệp Partners · Phụ đề ({count})' },
-        { key: 'folderPartnersHeader', label: 'Tệp Partners · Tiêu đề thanh khi mở' },
-        { key: 'folderDuyettranhTitle', label: 'Tệp Duyệt Tranh · Tên thư mục' },
-        { key: 'folderDuyettranhSubtitle', label: 'Tệp Duyệt Tranh · Phụ đề ({count})' },
-        { key: 'folderDuyettranhHeader', label: 'Tệp Duyệt Tranh · Tiêu đề thanh khi mở' },
-        { key: 'folderPlaylistHeader', label: 'Tệp Nhạc · Tiêu đề thanh khi mở' },
-      ],
-    },
-    {
-      groupLabel: 'Tiêu đề & Phụ đề bên trong từng mục',
-      fields: [
-        { key: 'panelCharactersTitle', label: 'Mục Nhân vật · Tiêu đề chính' },
-        { key: 'panelCharactersSubtitle', label: 'Mục Nhân vật · Phụ đề' },
-        { key: 'panelRoleplayTitle', label: 'Mục Roleplay · Tiêu đề chính' },
-        { key: 'panelRoleplaySubtitle', label: 'Mục Roleplay · Phụ đề' },
-        { key: 'panelRoleplayMachineTitle', label: 'Mục Roleplay · Tiêu đề máy quay' },
-        { key: 'panelHoanoTitle', label: 'Mục Họa Nô · Tiêu đề chính' },
-        { key: 'panelHoanoSubtitle', label: 'Mục Họa Nô · Phụ đề' },
-        { key: 'panelKhoanhTitle', label: 'Mục Kho Ảnh · Tiêu đề chính' },
-        { key: 'panelKhoanhSubtitle', label: 'Mục Kho Ảnh · Phụ đề ({count})' },
-        { key: 'panelIdeaTitle', label: 'Mục Góp Idea · Tiêu đề chính' },
-        { key: 'panelIdeaSubtitle', label: 'Mục Góp Idea · Phụ đề' },
-        { key: 'panelNotesTitle', label: 'Mục Sth about char · Tiêu đề chính' },
-        { key: 'panelNotesSubtitle', label: 'Mục Sth about char · Phụ đề' },
-        { key: 'panelPartnersTitle', label: 'Mục Partners · Tiêu đề chính' },
-        { key: 'panelPartnersSubtitle', label: 'Mục Partners · Phụ đề' },
-        { key: 'panelDuyettranhTitle', label: 'Mục Duyệt Tranh · Tiêu đề ({count})' },
-        { key: 'panelDuyettranhSubtitle', label: 'Mục Duyệt Tranh · Phụ đề' },
-        { key: 'panelPlaylistTitle', label: 'Mục Kho Nhạc · Tiêu đề chính' },
-        { key: 'panelPlaylistSubtitle', label: 'Mục Kho Nhạc · Phụ đề' },
-        { key: 'fullGalleryHeaderTitle', label: 'Trang Kho Ảnh lớn · Tiêu đề thanh' },
-        { key: 'fullGalleryMainTitle', label: 'Trang Kho Ảnh lớn · Tiêu đề chính' },
-        { key: 'fullGalleryMainSubtitle', label: 'Trang Kho Ảnh lớn · Phụ đề' },
-      ],
-    },
   ];
 
   return (
@@ -959,82 +881,149 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 0: REWRITE ALL WEBSITE TITLES */}
-              {activeTab === 'titles' && (
-                <form onSubmit={handleSaveSiteTitles} className="space-y-4">
-                  <div className="p-4 rounded-[22px] bg-[#E8F5FC] flex flex-col sm:flex-row sm:items-center justify-between gap-2 lineless-card">
-                    <div>
-                      <div className="text-xs font-display font-extrabold uppercase tracking-wider text-[#5C3A2E]">
-                        Viết lại toàn bộ Tiêu đề &amp; Phụ đề Web
+              {/* TAB 0: REWRITE ALL WEBSITE TITLES & COPY */}
+              {activeTab === 'titles' && (() => {
+                const q = titlesSearch.trim().toLowerCase();
+                const filteredTitleGroups = !q
+                  ? SITE_TITLE_GROUPS
+                  : SITE_TITLE_GROUPS.map((group) => {
+                      const groupMatch = group.groupLabel.toLowerCase().includes(q);
+                      const matchedFields = groupMatch
+                        ? group.fields
+                        : group.fields.filter(
+                            (field) =>
+                              field.label.toLowerCase().includes(q) ||
+                              field.key.toLowerCase().includes(q) ||
+                              (titlesDraft[field.key] || '').toLowerCase().includes(q)
+                          );
+                      return { ...group, fields: matchedFields };
+                    }).filter((group) => group.fields.length > 0);
+
+                return (
+                  <form onSubmit={handleSaveSiteTitles} className="space-y-4">
+                    <div className="p-4 rounded-[22px] bg-[#E8F5FC] flex flex-col sm:flex-row sm:items-center justify-between gap-2 lineless-card">
+                      <div>
+                        <div className="text-xs font-display font-extrabold uppercase tracking-wider text-[#5C3A2E]">
+                          Viết lại toàn bộ Nội dung, Nhãn &amp; Nút bấm Web
+                        </div>
+                        <p className="text-[11px] font-body text-[#7A4B3A]">
+                          Mọi thay đổi tự động lưu và đồng bộ ngay tới các thiết bị khác (không áp dụng cho bài viết/tranh/bình luận do người xem đăng). Admin cũng có thể bấm nút bút chì (✎) trực tiếp ngay trên giao diện!
+                        </p>
                       </div>
-                      <p className="text-[11px] font-body text-[#7A4B3A]">
-                        Mọi thay đổi được lưu vào trình duyệt. Ngoài bảng này, Admin cũng có thể bấm nút bút chì (✎) trực tiếp ngay trên từng tiêu đề ở ngoài giao diện!
-                      </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onResetSiteTitles();
+                            setTitlesDraft(DEFAULT_SITE_TITLES);
+                            void onSaveAndSync?.();
+                            setTitlesSavedNotice('Đã khôi phục & đồng bộ toàn bộ nội dung mặc định!');
+                            setTimeout(() => setTitlesSavedNotice(null), 2600);
+                          }}
+                          className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFE885] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Khôi phục mặc định</span>
+                        </button>
+                        <button
+                          type="submit"
+                          data-testid="save-all-titles-btn"
+                          className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Lưu tất cả</span>
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onResetSiteTitles();
-                          setTitlesDraft(DEFAULT_SITE_TITLES);
-                          void onSaveAndSync?.();
-                          setTitlesSavedNotice('Đã khôi phục & đồng bộ tiêu đề mặc định!');
-                          setTimeout(() => setTitlesSavedNotice(null), 2600);
-                        }}
-                        className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFE885] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Khôi phục mặc định</span>
-                      </button>
-                      <button
-                        type="submit"
-                        className="px-3.5 py-1.5 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1 cursor-pointer lineless-btn"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Lưu tất cả</span>
-                      </button>
-                    </div>
-                  </div>
 
-                  {titlesSavedNotice && (
-                    <div className="px-4 py-2.5 rounded-2xl bg-[#D7F7E9] text-[#2B6E53] text-xs font-body font-bold flex items-center gap-2 lineless-card">
-                      <Check className="w-4 h-4 shrink-0" />
-                      <span>{titlesSavedNotice}</span>
+                    {/* Search filter across all editable text groups */}
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-[#7A4B3A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        data-testid="titles-search-input"
+                        value={titlesSearch}
+                        onChange={(e) => setTitlesSearch(e.target.value)}
+                        placeholder="Tìm nhanh nội dung, nút bấm, nhãn hoặc từ khóa..."
+                        className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#F4FAFE] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6] lineless-card select-text"
+                      />
+                      {titlesSearch && (
+                        <button
+                          type="button"
+                          aria-label="Xóa từ khóa tìm kiếm"
+                          onClick={() => setTitlesSearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[#FFFDF9] hover:bg-[#FFE885] flex items-center justify-center text-[#5C3A2E] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
-                  )}
 
-                  {titleFieldGroups.map((group) => (
-                    <div
-                      key={group.groupLabel}
-                      className="p-4 rounded-[22px] bg-[#F4FAFE] space-y-2.5 lineless-card"
-                    >
-                      <h3 className="text-xs font-display font-extrabold uppercase tracking-wider text-[#394988]">
-                        {group.groupLabel}
-                      </h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {group.fields.map((field) => (
-                          <div key={field.key}>
-                            <label className="block text-[11px] font-body font-bold mb-1 text-[#5C3A2E]">
-                              {field.label}
-                            </label>
-                            <input
-                              type="text"
-                              value={titlesDraft[field.key]}
-                              onChange={(e) =>
-                                setTitlesDraft((prev) => ({
-                                  ...prev,
-                                  [field.key]: e.target.value,
-                                }))
-                              }
-                              className="w-full px-3 py-2 rounded-2xl bg-[#FFFDF9] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-                            />
+                    {titlesSavedNotice && (
+                      <div className="px-4 py-2.5 rounded-2xl bg-[#D7F7E9] text-[#2B6E53] text-xs font-body font-bold flex items-center gap-2 lineless-card">
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>{titlesSavedNotice}</span>
+                      </div>
+                    )}
+
+                    {filteredTitleGroups.length === 0 ? (
+                      <div className="p-6 rounded-[22px] bg-[#F4FAFE] text-center text-xs font-body text-[#7A4B3A] lineless-card">
+                        Không tìm thấy mục văn bản nào khớp với “{titlesSearch}”.
+                      </div>
+                    ) : (
+                      filteredTitleGroups.map((group) => (
+                        <div
+                          key={group.groupLabel}
+                          className="p-4 rounded-[22px] bg-[#F4FAFE] space-y-2.5 lineless-card"
+                        >
+                          <h3 className="text-xs font-display font-extrabold uppercase tracking-wider text-[#394988]">
+                            {group.groupLabel}
+                          </h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {group.fields.map((field) => (
+                              <div
+                                key={field.key}
+                                className={field.multiline ? 'sm:col-span-2' : undefined}
+                              >
+                                <label className="block text-[11px] font-body font-bold mb-1 text-[#5C3A2E]">
+                                  {field.label}
+                                </label>
+                                {field.multiline ? (
+                                  <textarea
+                                    rows={2}
+                                    data-title-key={field.key}
+                                    value={titlesDraft[field.key]}
+                                    onChange={(e) =>
+                                      setTitlesDraft((prev) => ({
+                                        ...prev,
+                                        [field.key]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full px-3 py-2 rounded-2xl bg-[#FFFDF9] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6] resize-y select-text"
+                                  />
+                                ) : (
+                                  <input
+                                    type="text"
+                                    data-title-key={field.key}
+                                    value={titlesDraft[field.key]}
+                                    onChange={(e) =>
+                                      setTitlesDraft((prev) => ({
+                                        ...prev,
+                                        [field.key]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full px-3 py-2 rounded-2xl bg-[#FFFDF9] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6] select-text"
+                                  />
+                                )}
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </form>
-              )}
+                        </div>
+                      ))
+                    )}
+                  </form>
+                );
+              })()}
 
               {/* TAB 1: MUSIC */}
               {activeTab === 'music' && (
@@ -1483,6 +1472,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {partners.map((partner, idx) => {
                       const draft = partnerDrafts[partner.id] || partner;
+                      const supportsDiscord = idx !== 2 && partner.id !== 'partner-3';
                       return (
                         <form
                           key={partner.id}
@@ -1573,20 +1563,22 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             />
                           </div>
 
-                          <div>
-                            <label className="block text-[11px] font-body font-bold mb-1 text-[#5C3A2E]">
-                              Link Discord
-                            </label>
-                            <input
-                              type="url"
-                              value={draft.discordUrl || ''}
-                              onChange={(e) =>
-                                handlePartnerDraftChange(partner.id, 'discordUrl', e.target.value)
-                              }
-                              placeholder="https://discord.gg/..."
-                              className="w-full px-3 py-2 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-                            />
-                          </div>
+                          {supportsDiscord && (
+                            <div>
+                              <label className="block text-[11px] font-body font-bold mb-1 text-[#5C3A2E]">
+                                Link Discord
+                              </label>
+                              <input
+                                type="url"
+                                value={draft.discordUrl || ''}
+                                onChange={(e) =>
+                                  handlePartnerDraftChange(partner.id, 'discordUrl', e.target.value)
+                                }
+                                placeholder="https://discord.gg/..."
+                                className="w-full px-3 py-2 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
+                              />
+                            </div>
+                          )}
 
                           <button
                             type="submit"

@@ -49,7 +49,7 @@ import {
   canDeleteArtwork,
   normalizeTagsList,
 } from '../utils/logic';
-import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
+import { DEFAULT_SITE_TITLES, formatCountText, formatTemplate } from '../utils/titles';
 import { compressImageFileToDataUrl } from '../utils/image';
 import { EditableTitle } from './EditableTitle';
 import { IdeaDetailModal } from './IdeaDetailModal';
@@ -144,27 +144,49 @@ export const InlinePlaylistPanel: React.FC<InlinePlaylistPanelProps> = ({
               <span>Thêm nhạc</span>
             </button>
           )}
-          <button
-            onClick={onExpandModal}
-            className="px-3.5 py-2 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn whitespace-nowrap shrink-0"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span>Mở cửa sổ lớn</span>
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={onExpandModal}
+              className="px-3.5 py-2 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn whitespace-nowrap shrink-0"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>{titles.playlistExpandBtn}</span>
+            </button>
+            {canEdit && (
+              <EditableTitle
+                iconOnly
+                value={titles.playlistExpandBtn}
+                onSave={(val) => onUpdateTitle?.('playlistExpandBtn', val)}
+                isEditable={canEdit}
+                editLabel="chữ nút Mở cửa sổ lớn"
+              />
+            )}
+          </div>
         </div>
       </div>
 
       {/* Search & Custom Playlist Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A4B3A]" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm tên bài hát hoặc ca sĩ..."
-            className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-body bg-[#FFFDF9]/95 lineless-card text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none focus:ring-2 focus:ring-[#8ECAE6]"
-          />
+        <div className="relative flex-1 flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A4B3A]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={titles.playlistSearchPlaceholder}
+              className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-body bg-[#FFFDF9]/95 lineless-card text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none focus:ring-2 focus:ring-[#8ECAE6]"
+            />
+          </div>
+          {canEdit && (
+            <EditableTitle
+              iconOnly
+              value={titles.playlistSearchPlaceholder}
+              onSave={(val) => onUpdateTitle?.('playlistSearchPlaceholder', val)}
+              isEditable={canEdit}
+              editLabel="placeholder tìm nhạc"
+            />
+          )}
         </div>
 
         {playlists.length > 0 && (
@@ -258,7 +280,7 @@ export const InlinePlaylistPanel: React.FC<InlinePlaylistPanelProps> = ({
                       validPreview ? 'text-[#7A4B3A]' : 'opacity-65 text-[#7A4B3A]'
                     }`}
                   >
-                    {validPreview ? '30s Preview' : 'Tự tìm 30s'}
+                    {validPreview ? titles.playlistPreviewBadge : titles.playlistAutoLookupBadge}
                   </span>
                   {song.url && (
                     <a
@@ -447,9 +469,14 @@ export const InlineRoleplayPanel: React.FC<InlineRoleplayPanelProps> = ({
       {characters.length === 0 && scenarios.length === 0 ? (
         <div className="p-10 text-center rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-3">
           <Sparkles className="w-8 h-8 mx-auto text-[#8ECAE6]" />
-          <p className="font-display text-base font-bold text-[#5C3A2E]">
-            Chưa có nhân vật hoặc kịch bản nhập vai nào.
-          </p>
+          <EditableTitle
+            as="p"
+            value={titles.roleplayEmptyText}
+            onSave={(val) => onUpdateTitle?.('roleplayEmptyText', val)}
+            isEditable={canEdit}
+            editLabel="chữ khi Roleplay trống"
+            className="font-display text-base font-bold text-[#5C3A2E]"
+          />
         </div>
       ) : !hasResult ? (
         <div
@@ -473,19 +500,38 @@ export const InlineRoleplayPanel: React.FC<InlineRoleplayPanelProps> = ({
               editLabel="tiêu đề máy quay roleplay"
               className="font-display text-xl font-extrabold text-[#5C3A2E]"
             />
-            <p className="text-xs font-body font-semibold text-[#7A4B3A] max-w-md mx-auto leading-relaxed">
-              Các viên kẹo kịch bản bên trong đều được giữ bí mật hoàn toàn! Nhấn nút quay bên dưới để bốc ngẫu nhiên 1 nhân vật &amp; 1 kịch bản cho bạn.
-            </p>
+            <div className="max-w-md mx-auto">
+              <EditableTitle
+                as="p"
+                multiline
+                value={titles.roleplayMachineDesc}
+                onSave={(val) => onUpdateTitle?.('roleplayMachineDesc', val)}
+                isEditable={canEdit}
+                editLabel="mô tả máy quay roleplay"
+                className="text-xs font-body font-semibold text-[#7A4B3A] leading-relaxed"
+              />
+            </div>
           </div>
 
-          <button
-            onClick={handleRollBoth}
-            disabled={isRolling}
-            className="px-6 py-3 rounded-2xl bg-[#9EC5FE] hover:bg-[#82B4FC] text-[#5C3A2E] text-sm font-display font-extrabold inline-flex items-center gap-2 cursor-pointer transition-all lineless-btn active:scale-95"
-          >
-            <Shuffle className={`w-4 h-4 ${isRolling ? 'animate-spin' : ''}`} />
-            <span>{isRolling ? 'Đang quay...' : 'Quay Random Nhân Vật & Kịch Bản'}</span>
-          </button>
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              onClick={handleRollBoth}
+              disabled={isRolling}
+              className="px-6 py-3 rounded-2xl bg-[#9EC5FE] hover:bg-[#82B4FC] text-[#5C3A2E] text-sm font-display font-extrabold inline-flex items-center gap-2 cursor-pointer transition-all lineless-btn active:scale-95"
+            >
+              <Shuffle className={`w-4 h-4 ${isRolling ? 'animate-spin' : ''}`} />
+              <span>{isRolling ? titles.roleplayRollingText : titles.roleplayRollBothBtn}</span>
+            </button>
+            {canEdit && (
+              <EditableTitle
+                iconOnly
+                value={titles.roleplayRollBothBtn}
+                onSave={(val) => onUpdateTitle?.('roleplayRollBothBtn', val)}
+                isEditable={canEdit}
+                editLabel="chữ nút Quay Random"
+              />
+            )}
+          </div>
         </div>
       ) : (
         <div className={`space-y-3.5 animate-fade-in ${isRolling ? 'animate-candy-wiggle' : ''}`}>
@@ -493,16 +539,32 @@ export const InlineRoleplayPanel: React.FC<InlineRoleplayPanelProps> = ({
             {/* Random Character Card */}
             <div className="p-4 rounded-[24px] bg-[#FFFDF9]/95 lineless-card flex flex-col justify-between space-y-3">
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-display font-bold uppercase tracking-wider text-[#7A4B3A]">
-                  <span>🍬 Nhân vật bốc được</span>
-                  <button
-                    onClick={handleRollCharOnly}
-                    disabled={isRolling || characters.length === 0}
-                    className="hover:underline flex items-center gap-1 cursor-pointer text-[#5C3A2E]"
-                  >
-                    <Shuffle className="w-3 h-3" />
-                    <span>Đổi nhân vật</span>
-                  </button>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-display font-bold uppercase tracking-wider text-[#7A4B3A]">
+                  <EditableTitle
+                    value={titles.roleplayCharCardLabel}
+                    onSave={(val) => onUpdateTitle?.('roleplayCharCardLabel', val)}
+                    isEditable={canEdit}
+                    editLabel="nhãn Nhân vật bốc được"
+                  />
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={handleRollCharOnly}
+                      disabled={isRolling || characters.length === 0}
+                      className="hover:underline flex items-center gap-1 cursor-pointer text-[#5C3A2E]"
+                    >
+                      <Shuffle className="w-3 h-3" />
+                      <span>{titles.roleplaySwapCharBtn}</span>
+                    </button>
+                    {canEdit && (
+                      <EditableTitle
+                        iconOnly
+                        value={titles.roleplaySwapCharBtn}
+                        onSave={(val) => onUpdateTitle?.('roleplaySwapCharBtn', val)}
+                        isEditable={canEdit}
+                        editLabel="chữ nút Đổi nhân vật"
+                      />
+                    )}
+                  </div>
                 </div>
 
                 {selectedChar ? (
@@ -527,34 +589,68 @@ export const InlineRoleplayPanel: React.FC<InlineRoleplayPanelProps> = ({
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs font-body text-[#7A4B3A]">Chưa có nhân vật trong danh sách.</p>
+                  <EditableTitle
+                    as="p"
+                    value={titles.roleplayEmptyCharText}
+                    onSave={(val) => onUpdateTitle?.('roleplayEmptyCharText', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ khi chưa có nhân vật"
+                    className="text-xs font-body text-[#7A4B3A]"
+                  />
                 )}
               </div>
 
               {selectedChar && (
-                <button
-                  onClick={() => onOpenStoryDetail(selectedChar)}
-                  className="w-full py-2.5 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors lineless-btn"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Đọc trọn vẹn hồ sơ nhân vật</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => onOpenStoryDetail(selectedChar)}
+                    className="flex-1 py-2.5 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors lineless-btn"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>{titles.roleplayReadDossierBtn}</span>
+                  </button>
+                  {canEdit && (
+                    <EditableTitle
+                      iconOnly
+                      value={titles.roleplayReadDossierBtn}
+                      onSave={(val) => onUpdateTitle?.('roleplayReadDossierBtn', val)}
+                      isEditable={canEdit}
+                      editLabel="chữ nút Đọc trọn vẹn hồ sơ"
+                    />
+                  )}
+                </div>
               )}
             </div>
 
             {/* Random Scenario Card */}
             <div className="p-4 rounded-[24px] bg-[#E8F5FC]/95 lineless-card flex flex-col justify-between space-y-3">
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-display font-bold uppercase tracking-wider text-[#7A4B3A]">
-                  <span>🍭 Kịch bản roleplay</span>
-                  <button
-                    onClick={handleRollScenarioOnly}
-                    disabled={isRolling || scenarios.length === 0}
-                    className="hover:underline flex items-center gap-1 cursor-pointer text-[#5C3A2E]"
-                  >
-                    <Shuffle className="w-3 h-3" />
-                    <span>Đổi kịch bản</span>
-                  </button>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-display font-bold uppercase tracking-wider text-[#7A4B3A]">
+                  <EditableTitle
+                    value={titles.roleplayScenarioCardLabel}
+                    onSave={(val) => onUpdateTitle?.('roleplayScenarioCardLabel', val)}
+                    isEditable={canEdit}
+                    editLabel="nhãn Kịch bản roleplay"
+                  />
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={handleRollScenarioOnly}
+                      disabled={isRolling || scenarios.length === 0}
+                      className="hover:underline flex items-center gap-1 cursor-pointer text-[#5C3A2E]"
+                    >
+                      <Shuffle className="w-3 h-3" />
+                      <span>{titles.roleplaySwapScenarioBtn}</span>
+                    </button>
+                    {canEdit && (
+                      <EditableTitle
+                        iconOnly
+                        value={titles.roleplaySwapScenarioBtn}
+                        onSave={(val) => onUpdateTitle?.('roleplaySwapScenarioBtn', val)}
+                        isEditable={canEdit}
+                        editLabel="chữ nút Đổi kịch bản"
+                      />
+                    )}
+                  </div>
                 </div>
 
                 {selectedScenario ? (
@@ -564,9 +660,16 @@ export const InlineRoleplayPanel: React.FC<InlineRoleplayPanelProps> = ({
                         {selectedScenario.title}
                       </h3>
                       {selectedScenario.mood && (
-                        <p className="text-xs font-body font-bold text-[#7A4B3A] mt-0.5">
-                          Không khí: {selectedScenario.mood}
-                        </p>
+                        <div className="flex items-center gap-1 text-xs font-body font-bold text-[#7A4B3A] mt-0.5">
+                          <EditableTitle
+                            value={titles.roleplayMoodPrefix}
+                            onSave={(val) => onUpdateTitle?.('roleplayMoodPrefix', val)}
+                            isEditable={canEdit}
+                            editLabel="tiền tố Không khí"
+                            className="inline"
+                          />
+                          <span>{selectedScenario.mood}</span>
+                        </div>
                       )}
                     </div>
                     <p className="font-handwriting text-sm sm:text-base leading-relaxed text-[#5C3A2E]">
@@ -574,20 +677,36 @@ export const InlineRoleplayPanel: React.FC<InlineRoleplayPanelProps> = ({
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs font-body text-[#7A4B3A]">
-                    Chưa có kịch bản roleplay. Admin có thể thêm kịch bản mới.
-                  </p>
+                  <EditableTitle
+                    as="p"
+                    value={titles.roleplayEmptyScenarioText}
+                    onSave={(val) => onUpdateTitle?.('roleplayEmptyScenarioText', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ khi chưa có kịch bản"
+                    className="text-xs font-body text-[#7A4B3A]"
+                  />
                 )}
               </div>
 
-              <button
-                onClick={handleRollBoth}
-                disabled={isRolling}
-                className="w-full py-2.5 rounded-2xl bg-[#FFE885] hover:bg-[#ffdf59] text-[#5C3A2E] text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors lineless-btn"
-              >
-                <Shuffle className={`w-3.5 h-3.5 ${isRolling ? 'animate-spin' : ''}`} />
-                <span>Quay Random lại cả hai</span>
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={handleRollBoth}
+                  disabled={isRolling}
+                  className="flex-1 py-2.5 rounded-2xl bg-[#FFE885] hover:bg-[#ffdf59] text-[#5C3A2E] text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors lineless-btn"
+                >
+                  <Shuffle className={`w-3.5 h-3.5 ${isRolling ? 'animate-spin' : ''}`} />
+                  <span>{titles.roleplayRerollBothBtn}</span>
+                </button>
+                {canEdit && (
+                  <EditableTitle
+                    iconOnly
+                    value={titles.roleplayRerollBothBtn}
+                    onSave={(val) => onUpdateTitle?.('roleplayRerollBothBtn', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ nút Quay lại cả hai"
+                  />
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -792,7 +911,9 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
 
       setFeedback({
         type: 'success',
-        text: `Yay! Tranh của "${characterName.trim()}" đã được gửi vào tệp "Đang chờ duyệt"! Sau khi Admin duyệt tranh xong, tác phẩm sẽ xuất hiện rực rỡ trong Tệp Kho Ảnh.`,
+        text: formatTemplate(titles.hoanoSuccessTemplate, {
+          name: characterName.trim(),
+        }),
       });
       setArtistName('');
       setCharacterName('');
@@ -840,13 +961,24 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
               <span>Duyệt tranh ({pendingCount})</span>
             </button>
           )}
-          <button
-            onClick={onGoToKhoAnh}
-            className="px-3.5 py-2 rounded-2xl bg-[#E5D4FF] hover:bg-[#D5B3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 lineless-btn"
-          >
-            <span>Xem Kho Ảnh</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={onGoToKhoAnh}
+              className="px-3.5 py-2 rounded-2xl bg-[#E5D4FF] hover:bg-[#D5B3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 lineless-btn"
+            >
+              <span>{titles.hoanoGoKhoAnhBtn}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            {canEdit && (
+              <EditableTitle
+                iconOnly
+                value={titles.hoanoGoKhoAnhBtn}
+                onSave={(val) => onUpdateTitle?.('hoanoGoKhoAnhBtn', val)}
+                isEditable={canEdit}
+                editLabel="chữ nút Xem Kho Ảnh"
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -873,29 +1005,51 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Tên Họa Nô / Người gửi *
-            </label>
+            <div className="flex items-center gap-1 mb-1">
+              <label className="block text-xs font-body font-bold">
+                {titles.hoanoArtistLabel}
+              </label>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.hoanoArtistLabel}
+                  onSave={(val) => onUpdateTitle?.('hoanoArtistLabel', val)}
+                  isEditable={canEdit}
+                  editLabel="nhãn Tên Họa Nô"
+                />
+              )}
+            </div>
             <input
               type="text"
               value={artistName}
               onChange={(e) => setArtistName(e.target.value)}
-              placeholder="VD: Bút mực nhỏ, Kẹo Dâu..."
+              placeholder={titles.hoanoArtistPlaceholder}
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
               required
             />
           </div>
 
           <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Tên nhân vật *
-            </label>
+            <div className="flex items-center gap-1 mb-1">
+              <label className="block text-xs font-body font-bold">
+                {titles.hoanoCharLabel}
+              </label>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.hoanoCharLabel}
+                  onSave={(val) => onUpdateTitle?.('hoanoCharLabel', val)}
+                  isEditable={canEdit}
+                  editLabel="nhãn Tên nhân vật"
+                />
+              )}
+            </div>
             <input
               type="text"
               list="hoano-character-options"
               value={characterName}
               onChange={(e) => setCharacterName(e.target.value)}
-              placeholder="Chọn hoặc nhập tên nhân vật..."
+              placeholder={titles.hoanoCharPlaceholder}
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
               required
             />
@@ -927,27 +1081,49 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Tag tranh (phân cách dấu phẩy)
-            </label>
+            <div className="flex items-center gap-1 mb-1">
+              <label className="block text-xs font-body font-bold">
+                {titles.hoanoTagsLabel}
+              </label>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.hoanoTagsLabel}
+                  onSave={(val) => onUpdateTitle?.('hoanoTagsLabel', val)}
+                  isEditable={canEdit}
+                  editLabel="nhãn Tag tranh"
+                />
+              )}
+            </div>
             <input
               type="text"
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="VD: fanart, màu nước, chibi..."
+              placeholder={titles.hoanoTagsPlaceholder}
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Ghi chú / Lời nhắn kèm tranh
-            </label>
+            <div className="flex items-center gap-1 mb-1">
+              <label className="block text-xs font-body font-bold">
+                {titles.hoanoNoteLabel}
+              </label>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.hoanoNoteLabel}
+                  onSave={(val) => onUpdateTitle?.('hoanoNoteLabel', val)}
+                  isEditable={canEdit}
+                  editLabel="nhãn Ghi chú kèm tranh"
+                />
+              )}
+            </div>
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="VD: Vẽ tặng tiệm cá một buổi chiều nắng..."
+              placeholder={titles.hoanoNotePlaceholder}
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
             />
           </div>
@@ -956,9 +1132,20 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
         {/* Upload Image File Only */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <label className="text-xs font-body font-bold">
-              Hình ảnh tác phẩm (Chỉ nhận tệp ảnh tải lên) *
-            </label>
+            <div className="flex items-center gap-1">
+              <label className="text-xs font-body font-bold">
+                {titles.hoanoImageLabel}
+              </label>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.hoanoImageLabel}
+                  onSave={(val) => onUpdateTitle?.('hoanoImageLabel', val)}
+                  isEditable={canEdit}
+                  editLabel="nhãn Hình ảnh tác phẩm"
+                />
+              )}
+            </div>
             {imageDataUrl && (
               <button
                 type="button"
@@ -975,8 +1162,8 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
             <Upload className="w-5 h-5 mb-1 text-[#7A4B3A]" />
             <span className="text-xs font-display font-bold text-[#5C3A2E]">
               {imageDataUrl.startsWith('data:image/')
-                ? 'Đã chọn ảnh — bấm để thay ảnh khác'
-                : 'Chọn tệp ảnh từ thiết bị (JPG, PNG, WebP...)'}
+                ? titles.hoanoImageReplacePrompt
+                : titles.hoanoImageUploadPrompt}
             </span>
             <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
           </label>
@@ -1004,27 +1191,49 @@ export const InlineHoaNoPanel: React.FC<InlineHoaNoPanelProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <div>
-            <label className="block text-xs font-body font-bold mb-1">
-              Mã PIN cá nhân (để tự xóa tranh sau này) *
-            </label>
+            <div className="flex items-center gap-1 mb-1">
+              <label className="block text-xs font-body font-bold">
+                {titles.hoanoPinLabel}
+              </label>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.hoanoPinLabel}
+                  onSave={(val) => onUpdateTitle?.('hoanoPinLabel', val)}
+                  isEditable={canEdit}
+                  editLabel="nhãn Mã PIN"
+                />
+              )}
+            </div>
             <input
               type="password"
               value={deletePasscode}
               onChange={(e) => setDeletePasscode(e.target.value)}
-              placeholder="Nhập 4-6 ký tự bí mật..."
+              placeholder={titles.hoanoPinPlaceholder}
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F2FAFF] text-xs font-body text-[#5C3A2E] outline-none focus:ring-2 focus:ring-[#8ECAE6]"
               required
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full py-2.5 px-4 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] text-xs font-display font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-all lineless-btn active:scale-95"
-          >
-            <Upload className="w-4 h-4" />
-            <span>{isSubmitting ? 'Đang gửi...' : 'Gửi Tranh Chờ Duyệt'}</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="flex-1 py-2.5 px-4 rounded-2xl bg-[#A8E6CF] hover:bg-[#8CE0C3] text-[#5C3A2E] text-xs font-display font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-all lineless-btn active:scale-95"
+            >
+              <Upload className="w-4 h-4" />
+              <span>{isSubmitting ? titles.hoanoSubmittingBtn : titles.hoanoSubmitBtn}</span>
+            </button>
+            {canEdit && (
+              <EditableTitle
+                iconOnly
+                value={titles.hoanoSubmitBtn}
+                onSave={(val) => onUpdateTitle?.('hoanoSubmitBtn', val)}
+                isEditable={canEdit}
+                editLabel="chữ nút Gửi Tranh"
+              />
+            )}
+          </div>
         </div>
       </form>
     </div>
@@ -1126,20 +1335,42 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={onGoToHoaNo}
-            className="px-3.5 py-2 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 lineless-btn"
-          >
-            <span>Đăng tranh tại Họa Nô</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => onOpenFullGallery(false)}
-            className="px-3.5 py-2 rounded-2xl bg-[#E8F5FC] hover:bg-[#FFE885] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 lineless-btn"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span>Mở toàn trang</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={onGoToHoaNo}
+              className="px-3.5 py-2 rounded-2xl bg-[#CFE4FF] hover:bg-[#B2D3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 lineless-btn"
+            >
+              <span>{titles.khoanhGoHoaNoBtn}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            {canEdit && (
+              <EditableTitle
+                iconOnly
+                value={titles.khoanhGoHoaNoBtn}
+                onSave={(val) => onUpdateTitle?.('khoanhGoHoaNoBtn', val)}
+                isEditable={canEdit}
+                editLabel="chữ nút Đăng tranh tại Họa Nô"
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => onOpenFullGallery(false)}
+              className="px-3.5 py-2 rounded-2xl bg-[#E8F5FC] hover:bg-[#FFE885] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 lineless-btn"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>{titles.khoanhOpenFullBtn}</span>
+            </button>
+            {canEdit && (
+              <EditableTitle
+                iconOnly
+                value={titles.khoanhOpenFullBtn}
+                onSave={(val) => onUpdateTitle?.('khoanhOpenFullBtn', val)}
+                isEditable={canEdit}
+                editLabel="chữ nút Mở toàn trang"
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -1149,25 +1380,49 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
             <div className="mx-auto w-16 h-16 rounded-2xl bg-[#E5D4FF] flex items-center justify-center shadow-xs">
               <ImageIcon className="w-8 h-8 text-[#5C3A2E]" />
             </div>
-            <div>
-              <p className="font-display text-lg font-extrabold text-[#5C3A2E]">
-                Kho Ảnh chưa có tranh nào được duyệt nè!
-              </p>
-              <p className="text-xs font-handwriting text-[#7A4B3A] max-w-md mx-auto mt-1">
-                Tranh sau khi gửi bên Tệp Họa Nô và được Admin duyệt sẽ xếp gọn theo tên nhân vật ở đây. Đi theo chiếc mũi tên xinh xắn này để gửi tranh ngay nhé:
-              </p>
+            <div className="space-y-1">
+              <EditableTitle
+                as="p"
+                value={titles.khoanhEmptyTitle}
+                onSave={(val) => onUpdateTitle?.('khoanhEmptyTitle', val)}
+                isEditable={canEdit}
+                editLabel="tiêu đề khi Kho Ảnh trống"
+                className="font-display text-lg font-extrabold text-[#5C3A2E]"
+              />
+              <div className="max-w-md mx-auto">
+                <EditableTitle
+                  as="p"
+                  multiline
+                  value={titles.khoanhEmptySubtitle}
+                  onSave={(val) => onUpdateTitle?.('khoanhEmptySubtitle', val)}
+                  isEditable={canEdit}
+                  editLabel="mô tả khi Kho Ảnh trống"
+                  className="text-xs font-handwriting text-[#7A4B3A]"
+                />
+              </div>
             </div>
 
-            <button
-              onClick={onGoToHoaNo}
-              aria-label="Đi thẳng sang Tệp Họa Nô để đăng tranh"
-              className="group px-5 py-3 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] text-[#5C3A2E] text-xs sm:text-sm font-display font-extrabold inline-flex items-center gap-3 cursor-pointer lineless-btn active:scale-95 transition-all"
-            >
-              <span>Sang Tệp Họa Nô đăng tranh</span>
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#FFE885] group-hover:translate-x-1.5 transition-transform">
-                <ArrowRight className="w-4 h-4 text-[#5C3A2E]" />
-              </span>
-            </button>
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                onClick={onGoToHoaNo}
+                aria-label="Đi thẳng sang Tệp Họa Nô để đăng tranh"
+                className="group px-5 py-3 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] text-[#5C3A2E] text-xs sm:text-sm font-display font-extrabold inline-flex items-center gap-3 cursor-pointer lineless-btn active:scale-95 transition-all"
+              >
+                <span>{titles.khoanhEmptyCtaBtn}</span>
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#FFE885] group-hover:translate-x-1.5 transition-transform">
+                  <ArrowRight className="w-4 h-4 text-[#5C3A2E]" />
+                </span>
+              </button>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.khoanhEmptyCtaBtn}
+                  onSave={(val) => onUpdateTitle?.('khoanhEmptyCtaBtn', val)}
+                  isEditable={canEdit}
+                  editLabel="chữ nút Sang Tệp Họa Nô"
+                />
+              )}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1197,15 +1452,19 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#5C3A2E]/75 via-transparent to-transparent" />
                   <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[#FFFDF9] text-xs font-display font-bold">
-                    <span className="tabular-nums">{folder.count} tranh đã duyệt</span>
-                    <span>Mở thư mục →</span>
+                    <span className="tabular-nums">
+                      {formatCountText(titles.khoanhFolderCountTemplate, folder.count)}
+                    </span>
+                    <span>{titles.khoanhFolderOpenText}</span>
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display font-extrabold text-base text-[#5C3A2E]">
                     {folder.name}
                   </h3>
-                  <span className="text-xs font-handwriting text-[#7A4B3A]">Xem bộ sưu tập →</span>
+                  <span className="text-xs font-handwriting text-[#7A4B3A]">
+                    {titles.khoanhViewCollectionText}
+                  </span>
                 </div>
               </div>
             ))}
@@ -1214,15 +1473,33 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
       ) : (
         <div className="space-y-3 animate-fade-in">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <button
-              onClick={() => setActiveCharacterFolder(null)}
-              className="px-3.5 py-2 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Danh sách tên nhân vật</span>
-            </button>
-            <h3 className="font-display font-extrabold text-base px-4 py-1.5 rounded-2xl bg-[#E5D4FF] text-[#5C3A2E] shadow-xs">
-              Nhân vật: {activeCharacterFolder}
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setActiveCharacterFolder(null)}
+                className="px-3.5 py-2 rounded-2xl bg-[#FFFDF9] hover:bg-[#FFF2B2] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{titles.khoanhBackToListBtn}</span>
+              </button>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.khoanhBackToListBtn}
+                  onSave={(val) => onUpdateTitle?.('khoanhBackToListBtn', val)}
+                  isEditable={canEdit}
+                  editLabel="chữ nút Danh sách tên nhân vật"
+                />
+              )}
+            </div>
+            <h3 className="font-display font-extrabold text-base px-4 py-1.5 rounded-2xl bg-[#E5D4FF] text-[#5C3A2E] shadow-xs flex items-center gap-1">
+              <EditableTitle
+                value={titles.khoanhCharPrefix}
+                onSave={(val) => onUpdateTitle?.('khoanhCharPrefix', val)}
+                isEditable={canEdit}
+                editLabel="tiền tố Nhân vật"
+                className="inline"
+              />
+              <span>{activeCharacterFolder}</span>
             </h3>
           </div>
 
@@ -1274,7 +1551,8 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
                     <div className="flex items-start justify-between gap-2 text-xs">
                       <div className="min-w-0">
                         <div className="font-handwriting truncate text-[#7A4B3A]">
-                          Họa nô: <strong className="font-display text-[#5C3A2E]">{art.artistName}</strong>
+                          {titles.khoanhArtistPrefix}{' '}
+                          <strong className="font-display text-[#5C3A2E]">{art.artistName}</strong>
                         </div>
                         {art.note && (
                           <p className="text-[11px] font-body text-[#7A4B3A] line-clamp-1">
@@ -1317,7 +1595,7 @@ export const InlineGalleryPanel: React.FC<InlineGalleryPanelProps> = ({
               <div>
                 <h4 className="font-display text-xl font-extrabold">{zoomedArt.characterName}</h4>
                 <p className="text-xs font-handwriting text-[#7A4B3A]">
-                  Họa nô: {zoomedArt.artistName}
+                  {titles.khoanhArtistPrefix} {zoomedArt.artistName}
                 </p>
               </div>
               <button
@@ -1493,14 +1771,14 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
       await onSubmitIdea({
         title: deriveIdeaTitle(trimmedContent),
         content: trimmedContent,
-        author: author.trim() || 'Ẩn danh',
+        author: author.trim() || titles.ideaAnonymousName,
         likes: 0,
         adminComments: [],
       });
 
       setStatusMessage({
         type: 'success',
-        text: 'Đã gửi idea lên lá thư và lưu vào kho dữ liệu của tiệm!',
+        text: titles.ideaSuccessText,
       });
       setAuthor('');
       setContent('');
@@ -1542,38 +1820,60 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
         aria-label="Khu vực bưu thiếp góp idea"
         className="flex items-center justify-center gap-2.5 flex-wrap"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'send'}
-          onClick={() => setActiveTab('send')}
-          className={`min-h-[44px] px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-2 cursor-pointer transition-all lineless-btn ${
-            activeTab === 'send'
-              ? 'bg-[#FF9EC7] text-[#5C3A2E] ring-2 ring-[#FFFDF9]'
-              : 'bg-[#FFFDF9]/95 text-[#7A4B3A] hover:bg-[#FFF0B3]'
-          }`}
-        >
-          <Feather className="w-4 h-4 shrink-0" />
-          <span>Gửi idea</span>
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'send'}
+            onClick={() => setActiveTab('send')}
+            className={`min-h-[44px] px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-2 cursor-pointer transition-all lineless-btn ${
+              activeTab === 'send'
+                ? 'bg-[#FF9EC7] text-[#5C3A2E] ring-2 ring-[#FFFDF9]'
+                : 'bg-[#FFFDF9]/95 text-[#7A4B3A] hover:bg-[#FFF0B3]'
+            }`}
+          >
+            <Feather className="w-4 h-4 shrink-0" />
+            <span>{titles.ideaSendTabText}</span>
+          </button>
+          {canEdit && (
+            <EditableTitle
+              iconOnly
+              value={titles.ideaSendTabText}
+              onSave={(val) => onUpdateTitle?.('ideaSendTabText', val)}
+              isEditable={canEdit}
+              editLabel="chữ tab Gửi idea"
+            />
+          )}
+        </div>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'read'}
-          onClick={() => {
-            setActiveTab('read');
-            void onRefreshIdeas?.();
-          }}
-          className={`min-h-[44px] px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-2 cursor-pointer transition-all lineless-btn ${
-            activeTab === 'read'
-              ? 'bg-[#9EC5FE] text-[#5C3A2E] ring-2 ring-[#FFFDF9]'
-              : 'bg-[#FFFDF9]/95 text-[#7A4B3A] hover:bg-[#E8F5FC]'
-          }`}
-        >
-          <Mail className="w-4 h-4 shrink-0" />
-          <span>Đọc idea ({ideas.length})</span>
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'read'}
+            onClick={() => {
+              setActiveTab('read');
+              void onRefreshIdeas?.();
+            }}
+            className={`min-h-[44px] px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-display font-extrabold flex items-center gap-2 cursor-pointer transition-all lineless-btn ${
+              activeTab === 'read'
+                ? 'bg-[#9EC5FE] text-[#5C3A2E] ring-2 ring-[#FFFDF9]'
+                : 'bg-[#FFFDF9]/95 text-[#7A4B3A] hover:bg-[#E8F5FC]'
+            }`}
+          >
+            <Mail className="w-4 h-4 shrink-0" />
+            <span>{formatCountText(titles.ideaReadTabTemplate, ideas.length)}</span>
+          </button>
+          {canEdit && (
+            <EditableTitle
+              iconOnly
+              value={titles.ideaReadTabTemplate}
+              onSave={(val) => onUpdateTitle?.('ideaReadTabTemplate', val)}
+              isEditable={canEdit}
+              editLabel="chữ tab Đọc idea"
+            />
+          )}
+        </div>
       </div>
 
       {activeTab === 'send' ? (
@@ -1608,10 +1908,10 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
               {/* Editable Blank Paper Interior */}
               <div className="absolute top-[20.5%] bottom-[13%] left-[17%] right-[17%] flex flex-col justify-between gap-2 select-text">
                 <textarea
-                  aria-label="Nội dung idea gửi lên lá thư"
+                  aria-label={titles.ideaContentPlaceholder}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  placeholder="Viết idea của bạn vào đây..."
+                  placeholder={titles.ideaContentPlaceholder}
                   maxLength={5000}
                   className="w-full flex-1 min-h-0 resize-none bg-transparent text-[#5C3A2E] placeholder-[#9B7B6F]/55 font-handwriting text-sm sm:text-base leading-relaxed outline-none p-1.5 sm:p-2 rounded-lg focus:bg-[#FFFDF9]/45 transition-colors"
                 />
@@ -1619,10 +1919,10 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
                 <div className="pr-[21%] pt-1">
                   <input
                     type="text"
-                    aria-label="Tên người gửi (nếu muốn)"
+                    aria-label={titles.ideaAuthorPlaceholder}
                     value={author}
                     onChange={(e) => setAuthor(e.target.value)}
-                    placeholder="Tên bạn (nếu muốn)..."
+                    placeholder={titles.ideaAuthorPlaceholder}
                     maxLength={120}
                     className="w-full bg-transparent border-b border-dashed border-[#C7B3AA]/75 focus:border-[#5C3A2E] text-[#5C3A2E] placeholder-[#9B7B6F]/60 font-handwriting text-xs sm:text-sm outline-none py-1 px-1"
                   />
@@ -1630,54 +1930,105 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full min-h-[44px] py-2.5 px-5 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] disabled:opacity-60 text-[#5C3A2E] text-sm font-display font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors lineless-btn active:scale-95"
-            >
-              <Mail className="w-4 h-4 shrink-0" />
-              <span>{isSubmitting ? 'Đang gửi...' : 'Gửi idea'}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="flex-1 min-h-[44px] py-2.5 px-5 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] disabled:opacity-60 text-[#5C3A2E] text-sm font-display font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors lineless-btn active:scale-95"
+              >
+                <Mail className="w-4 h-4 shrink-0" />
+                <span>{isSubmitting ? titles.ideaSubmittingBtn : titles.ideaSubmitBtn}</span>
+              </button>
+              {canEdit && (
+                <EditableTitle
+                  iconOnly
+                  value={titles.ideaSubmitBtn}
+                  onSave={(val) => onUpdateTitle?.('ideaSubmitBtn', val)}
+                  isEditable={canEdit}
+                  editLabel="chữ nút Gửi idea"
+                />
+              )}
+            </div>
           </form>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-[20px] bg-[#FFFDF9]/95 lineless-card">
-            <div>
-              <span className="text-xs sm:text-sm font-display font-bold text-[#5C3A2E]">
-                Tất cả idea đã gửi ({ideas.length})
-              </span>
-              <span className="block text-[11px] font-handwriting text-[#7A4B3A]">
-                Bấm vào từng lá thư nhỏ để phóng to, thả tim &amp; xem bình luận của chủ web
-              </span>
+            <div className="space-y-0.5">
+              <EditableTitle
+                as="span"
+                value={titles.ideaListTitleTemplate}
+                onSave={(val) => onUpdateTitle?.('ideaListTitleTemplate', val)}
+                isEditable={canEdit}
+                editLabel="tiêu đề danh sách idea"
+                renderDisplay={(val) => formatCountText(val, ideas.length)}
+                className="text-xs sm:text-sm font-display font-bold text-[#5C3A2E]"
+              />
+              <div>
+                <EditableTitle
+                  as="span"
+                  value={titles.ideaListSubtitle}
+                  onSave={(val) => onUpdateTitle?.('ideaListSubtitle', val)}
+                  isEditable={canEdit}
+                  editLabel="phụ đề danh sách idea"
+                  className="text-[11px] font-handwriting text-[#7A4B3A]"
+                />
+              </div>
             </div>
             {onRefreshIdeas && (
-              <button
-                type="button"
-                onClick={() => void onRefreshIdeas()}
-                disabled={isRefreshingIdeas}
-                className="px-3 py-1.5 rounded-xl bg-[#E8F5FC] hover:bg-[#CFE4FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn disabled:opacity-60 shrink-0"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingIdeas ? 'animate-spin' : ''}`} />
-                <span>{isRefreshingIdeas ? 'Đang tải...' : 'Tải mới'}</span>
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void onRefreshIdeas()}
+                  disabled={isRefreshingIdeas}
+                  className="px-3 py-1.5 rounded-xl bg-[#E8F5FC] hover:bg-[#CFE4FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer lineless-btn disabled:opacity-60 shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingIdeas ? 'animate-spin' : ''}`} />
+                  <span>{isRefreshingIdeas ? 'Đang tải...' : titles.ideaRefreshBtn}</span>
+                </button>
+                {canEdit && (
+                  <EditableTitle
+                    iconOnly
+                    value={titles.ideaRefreshBtn}
+                    onSave={(val) => onUpdateTitle?.('ideaRefreshBtn', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ nút Tải mới"
+                  />
+                )}
+              </div>
             )}
           </div>
 
           {ideas.length === 0 ? (
             <div className="p-8 text-center rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-3">
               <Mail className="w-8 h-8 mx-auto text-[#8ECAE6]" />
-              <p className="font-display text-sm sm:text-base font-bold text-[#5C3A2E]">
-                Chưa có idea nào được gửi lên thư viện.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('send')}
-                className="px-4 py-2 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] text-[#5C3A2E] text-xs font-display font-extrabold inline-flex items-center gap-1.5 cursor-pointer lineless-btn"
-              >
-                <Feather className="w-3.5 h-3.5" />
-                <span>Viết idea đầu tiên</span>
-              </button>
+              <EditableTitle
+                as="p"
+                value={titles.ideaEmptyText}
+                onSave={(val) => onUpdateTitle?.('ideaEmptyText', val)}
+                isEditable={canEdit}
+                editLabel="chữ khi chưa có idea"
+                className="font-display text-sm sm:text-base font-bold text-[#5C3A2E]"
+              />
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('send')}
+                  className="px-4 py-2 rounded-2xl bg-[#FF9EC7] hover:bg-[#FFB6D9] text-[#5C3A2E] text-xs font-display font-extrabold inline-flex items-center gap-1.5 cursor-pointer lineless-btn"
+                >
+                  <Feather className="w-3.5 h-3.5" />
+                  <span>{titles.ideaEmptyWriteFirstBtn}</span>
+                </button>
+                {canEdit && (
+                  <EditableTitle
+                    iconOnly
+                    value={titles.ideaEmptyWriteFirstBtn}
+                    onSave={(val) => onUpdateTitle?.('ideaEmptyWriteFirstBtn', val)}
+                    isEditable={canEdit}
+                    editLabel="chữ nút Viết idea đầu tiên"
+                  />
+                )}
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1699,14 +2050,14 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedIdeaId(idea.id)}
-                      aria-label={`Mở phóng to thư idea từ ${idea.author?.trim() || 'Ẩn danh'}`}
+                      aria-label={`Mở phóng to thư idea từ ${idea.author?.trim() || titles.ideaAnonymousName}`}
                       className="w-full text-left space-y-2 rounded-2xl p-2 bg-[#FFF8FB] hover:bg-[#FFF0F6] transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center justify-between gap-2 text-[11px] font-display font-bold text-[#7A4B3A]">
-                        <span className="truncate">💌 {idea.author?.trim() || 'Ẩn danh'}</span>
+                        <span className="truncate">💌 {idea.author?.trim() || titles.ideaAnonymousName}</span>
                         <span className="inline-flex items-center gap-1 text-[10px] text-[#367ADF] opacity-85 group-hover:opacity-100 shrink-0">
                           <Maximize2 className="w-3 h-3" />
-                          <span>Đọc to</span>
+                          <span>{titles.ideaReadBigText}</span>
                         </span>
                       </div>
                       <p className="font-handwriting text-xs sm:text-sm leading-relaxed text-[#5C3A2E] line-clamp-3 break-words">
@@ -1727,8 +2078,8 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
                           aria-pressed={isLiked}
                           aria-label={
                             isLiked
-                              ? `Đã tim cho idea của ${idea.author?.trim() || 'Ẩn danh'} (${likesCount} tim). Bấm lại để bỏ tim`
-                              : `Thả tim cho idea của ${idea.author?.trim() || 'Ẩn danh'} (${likesCount} tim)`
+                              ? `Đã tim cho idea của ${idea.author?.trim() || titles.ideaAnonymousName} (${likesCount} tim). Bấm lại để bỏ tim`
+                              : `Thả tim cho idea của ${idea.author?.trim() || titles.ideaAnonymousName} (${likesCount} tim)`
                           }
                           className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-display font-extrabold flex items-center gap-1 cursor-pointer lineless-btn active:scale-95 transition-colors ${
                             isLiked
@@ -1742,7 +2093,9 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
                             } ${isPopping ? 'animate-heart-pop' : ''}`}
                           />
                           <span className="tabular-nums">{likesCount}</span>
-                          <span className="hidden sm:inline">{isLiked ? 'Đã tim' : 'Tim'}</span>
+                          <span className="hidden sm:inline">
+                            {isLiked ? titles.ideaLikedBtn : titles.ideaLikeBtn}
+                          </span>
                         </button>
 
                         <button
@@ -1788,6 +2141,9 @@ export const InlineIdeaPanel: React.FC<InlineIdeaPanelProps> = ({
         }
         isAdminLoggedIn={isAdminLoggedIn}
         onAdminUnlock={onAdminUnlock}
+        titles={titles}
+        isEditMode={isEditMode}
+        onUpdateTitle={onUpdateTitle}
       />
     </div>
   );
@@ -1852,13 +2208,24 @@ export const InlineReviewArtPanel: React.FC<InlineReviewArtPanelProps> = ({
           />
         </div>
 
-        <button
-          onClick={onGoToKhoAnh}
-          className="px-3.5 py-2 rounded-2xl bg-[#E5D4FF] hover:bg-[#D5B3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0 lineless-btn"
-        >
-          <span>Xem Kho Ảnh</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-1 self-start sm:self-auto shrink-0">
+          <button
+            onClick={onGoToKhoAnh}
+            className="px-3.5 py-2 rounded-2xl bg-[#E5D4FF] hover:bg-[#D5B3FF] text-[#5C3A2E] text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 lineless-btn"
+          >
+            <span>{titles.hoanoGoKhoAnhBtn}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          {canEdit && (
+            <EditableTitle
+              iconOnly
+              value={titles.hoanoGoKhoAnhBtn}
+              onSave={(val) => onUpdateTitle?.('hoanoGoKhoAnhBtn', val)}
+              isEditable={canEdit}
+              editLabel="chữ nút Xem Kho Ảnh"
+            />
+          )}
+        </div>
       </div>
 
       {!isAdminLoggedIn ? (
@@ -1866,10 +2233,10 @@ export const InlineReviewArtPanel: React.FC<InlineReviewArtPanelProps> = ({
           <Lock className="w-8 h-8 mx-auto text-[#FF6B9E]" />
           <div>
             <p className="font-display text-base font-extrabold text-[#5C3A2E]">
-              Hiện có {pendingArtworks.length} bức tranh đang chờ Admin phê duyệt
+              {formatCountText(titles.reviewLockedTitleTemplate, pendingArtworks.length)}
             </p>
             <p className="text-xs font-body text-[#7A4B3A] max-w-md mx-auto mt-1">
-              Đây là tệp bí mật dành cho Admin kiểm duyệt tranh trước khi trưng bày trong Kho Ảnh. Hãy đăng nhập Admin để duyệt hoặc từ chối nhé!
+              {titles.reviewLockedSubtitle}
             </p>
           </div>
           <button
@@ -1877,12 +2244,17 @@ export const InlineReviewArtPanel: React.FC<InlineReviewArtPanelProps> = ({
             className="px-4 py-2 rounded-2xl bg-[#FFE885] hover:bg-[#ffdf59] text-[#5C3A2E] text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer lineless-btn"
           >
             <Lock className="w-3.5 h-3.5" />
-            <span>Đăng nhập Admin để duyệt</span>
+            <span>{titles.reviewUnlockBtn}</span>
           </button>
         </div>
       ) : pendingArtworks.length === 0 ? (
         <div className="p-8 text-center rounded-[26px] bg-[#FFFDF9]/95 lineless-card text-xs font-body font-bold text-[#7A4B3A]">
-          Không có bức tranh nào đang chờ duyệt. Mọi tác phẩm đã được xử lý xong!
+          <EditableTitle
+            value={titles.reviewEmptyText}
+            onSave={(val) => onUpdateTitle?.('reviewEmptyText', val)}
+            isEditable={canEdit}
+            editLabel="chữ khi không có tranh chờ duyệt"
+          />
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1907,11 +2279,12 @@ export const InlineReviewArtPanel: React.FC<InlineReviewArtPanelProps> = ({
                     {art.characterName}
                   </h3>
                   <span className="text-[11px] font-display font-bold px-2 py-0.5 rounded-xl bg-[#FFF0B3] text-[#B36B00]">
-                    Đang chờ duyệt
+                    {titles.reviewPendingBadge}
                   </span>
                 </div>
                 <p className="text-xs font-handwriting text-[#7A4B3A]">
-                  Họa nô: <strong className="font-display text-[#5C3A2E]">{art.artistName}</strong>
+                  {titles.khoanhArtistPrefix}{' '}
+                  <strong className="font-display text-[#5C3A2E]">{art.artistName}</strong>
                 </p>
                 {art.note && (
                   <p className="text-xs font-body text-[#7A4B3A] line-clamp-2">{art.note}</p>

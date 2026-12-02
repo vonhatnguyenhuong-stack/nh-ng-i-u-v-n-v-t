@@ -14,7 +14,7 @@ import {
   NotebookPen,
 } from 'lucide-react';
 import { Character, SiteTitles, ThemeMode } from '../types';
-import { DEFAULT_SITE_TITLES } from '../utils/titles';
+import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
 import { isValidHttpUrl } from '../utils/logic';
 import { EditableTitle } from './EditableTitle';
 
@@ -187,7 +187,7 @@ export const CharacterList: React.FC<CharacterListProps> = ({
         </div>
 
         {/* All / Favorites Segmented Toggle (Lineless container) */}
-        <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-[#E8F5FC] self-start sm:self-auto shrink-0">
+        <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-[#E8F5FC] self-start sm:self-auto shrink-0 flex-wrap">
           <button
             onClick={() => setFilter('all')}
             className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-xl text-xs font-display font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
@@ -196,8 +196,15 @@ export const CharacterList: React.FC<CharacterListProps> = ({
                 : 'text-[#5C3A2E] hover:bg-[#FFFDF9]/75'
             }`}
           >
-            Tất cả ({characters.length})
+            {formatCountText(titles.charAllTabTemplate, characters.length)}
           </button>
+          <EditableTitle
+            iconOnly
+            value={titles.charAllTabTemplate}
+            onSave={(val) => onUpdateTitle?.('charAllTabTemplate', val)}
+            isEditable={canEdit}
+            editLabel="nhãn tab Tất cả nhân vật"
+          />
           <button
             onClick={() => setFilter('favorites')}
             className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-xl text-xs font-display font-bold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 tabular-nums ${
@@ -207,24 +214,40 @@ export const CharacterList: React.FC<CharacterListProps> = ({
             }`}
           >
             <Star className="w-3 h-3 fill-[#FFE885] text-[#F5A623]" />
-            <span>Yêu thích ({favoriteIds.length})</span>
+            <span>{formatCountText(titles.charFavTabTemplate, favoriteIds.length)}</span>
           </button>
+          <EditableTitle
+            iconOnly
+            value={titles.charFavTabTemplate}
+            onSave={(val) => onUpdateTitle?.('charFavTabTemplate', val)}
+            isEditable={canEdit}
+            editLabel="nhãn tab Yêu thích nhân vật"
+          />
         </div>
       </div>
 
       {/* Candy Tag Filter Bar + Search (Lineless soft pastel card) */}
       <div className="space-y-3 p-4 rounded-[24px] bg-[#E8F5FC]/95 lineless-card">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <button
-            onClick={() => setSelectedTag(null)}
-            className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-2xl whitespace-nowrap shrink-0 transition-colors cursor-pointer font-display font-bold lineless-btn active:scale-95 ${
-              selectedTag === null
-                ? 'bg-[#7A4B3A] text-[#FFFDF9]'
-                : 'bg-[#FFFDF9] text-[#5C3A2E] hover:bg-[#FFF2B2]'
-            }`}
-          >
-            Tất cả tag
-          </button>
+          <div className="inline-flex items-center gap-1">
+            <button
+              onClick={() => setSelectedTag(null)}
+              className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-2xl whitespace-nowrap shrink-0 transition-colors cursor-pointer font-display font-bold lineless-btn active:scale-95 ${
+                selectedTag === null
+                  ? 'bg-[#7A4B3A] text-[#FFFDF9]'
+                  : 'bg-[#FFFDF9] text-[#5C3A2E] hover:bg-[#FFF2B2]'
+              }`}
+            >
+              {titles.charAllTagsBtn}
+            </button>
+            <EditableTitle
+              iconOnly
+              value={titles.charAllTagsBtn}
+              onSave={(val) => onUpdateTitle?.('charAllTagsBtn', val)}
+              isEditable={canEdit}
+              editLabel="nút Tất cả tag"
+            />
+          </div>
 
           {defaultTags.map((tag, idx) => {
             const active = selectedTag === tag;
@@ -298,14 +321,23 @@ export const CharacterList: React.FC<CharacterListProps> = ({
         )}
 
         {/* Search Input (Lineless) */}
-        <div className="relative w-full">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7A4B3A]" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm kiếm tên nhân vật, mô tả ngắn hoặc tag..."
-            className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs sm:text-sm font-body text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)] focus:ring-2 focus:ring-[#8ECAE6] select-text"
+        <div className="flex items-center gap-1.5 w-full">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7A4B3A]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={titles.charSearchPlaceholder}
+              className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] text-xs sm:text-sm font-body text-[#5C3A2E] placeholder-[#7A4B3A]/60 outline-none shadow-[inset_0_1px_4px_rgba(92,58,46,0.06)] focus:ring-2 focus:ring-[#8ECAE6] select-text"
+            />
+          </div>
+          <EditableTitle
+            iconOnly
+            value={titles.charSearchPlaceholder}
+            onSave={(val) => onUpdateTitle?.('charSearchPlaceholder', val)}
+            isEditable={canEdit}
+            editLabel="placeholder tìm kiếm nhân vật"
           />
         </div>
       </div>
@@ -314,16 +346,37 @@ export const CharacterList: React.FC<CharacterListProps> = ({
       {displayedCharacters.length === 0 ? (
         <div className="text-center py-10 px-5 rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-2">
           <Sparkles className="w-7 h-7 mx-auto text-[#FF9EC7]" />
-          <p className="font-display text-base font-bold text-[#5C3A2E]">
-            {characters.length === 0
-              ? 'Chưa có nhân vật nào trong danh sách.'
-              : 'Không tìm thấy nhân vật phù hợp với từ khóa hoặc tag đã chọn.'}
-          </p>
-          <p className="text-xs font-handwriting text-[#7A4B3A] max-w-sm mx-auto">
-            {characters.length === 0
-              ? 'Quản trị viên có thể thêm hồ sơ nhân vật mới để lưu giữ cốt truyện tại đây.'
-              : 'Hãy thử tìm kiếm với tên khác hoặc chọn tag khác nhé!'}
-          </p>
+          <div className="flex justify-center">
+            <EditableTitle
+              as="p"
+              value={characters.length === 0 ? titles.charEmptyTitle : titles.charSearchEmptyTitle}
+              onSave={(val) =>
+                onUpdateTitle?.(
+                  characters.length === 0 ? 'charEmptyTitle' : 'charSearchEmptyTitle',
+                  val
+                )
+              }
+              isEditable={canEdit}
+              editLabel="tiêu đề danh sách trống"
+              className="font-display text-base font-bold text-[#5C3A2E]"
+            />
+          </div>
+          <div className="flex justify-center">
+            <EditableTitle
+              as="p"
+              multiline
+              value={characters.length === 0 ? titles.charEmptySubtitle : titles.charSearchEmptySubtitle}
+              onSave={(val) =>
+                onUpdateTitle?.(
+                  characters.length === 0 ? 'charEmptySubtitle' : 'charSearchEmptySubtitle',
+                  val
+                )
+              }
+              isEditable={canEdit}
+              editLabel="phụ đề danh sách trống"
+              className="text-xs font-handwriting text-[#7A4B3A] max-w-sm mx-auto"
+            />
+          </div>
           {isAdminLoggedIn && (
             <button
               onClick={onOpenAddChar}
@@ -438,11 +491,11 @@ export const CharacterList: React.FC<CharacterListProps> = ({
                           className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#E3F0FF]/95 hover:bg-[#CFE4FF] text-[#1C4273] border border-white/80 text-[9.5px] sm:text-[10.5px] font-display font-bold flex items-center justify-center gap-1 transition-colors whitespace-nowrap shadow-[0_1px_3px_rgba(45,107,196,0.15)]"
                         >
                           <ExternalLink className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
-                          <span>Link GG AI</span>
+                          <span>{titles.charCardGgAiBtn}</span>
                         </a>
                       ) : (
                         <span className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#FFFDF9]/85 text-[#587091] border border-white/70 text-[9.5px] sm:text-[10.5px] font-display font-semibold flex items-center justify-center text-center whitespace-nowrap">
-                          Chưa gắn GG AI
+                          {titles.charCardGgAiMissing}
                         </span>
                       )}
 
@@ -455,7 +508,7 @@ export const CharacterList: React.FC<CharacterListProps> = ({
                           className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#D2F5E5]/95 hover:bg-[#B8EED6] text-[#1D523E] border border-white/80 text-[9.5px] sm:text-[10.5px] font-display font-bold flex items-center justify-center gap-1 transition-colors whitespace-nowrap shadow-[0_1px_3px_rgba(46,125,95,0.13)]"
                         >
                           <BookOpen className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
-                          <span>Đọc cốt truyện</span>
+                          <span>{titles.charCardStoryBtn}</span>
                         </a>
                       ) : char.story && char.story.trim() && char.story.trim() !== char.description?.trim() ? (
                         <button
@@ -467,11 +520,11 @@ export const CharacterList: React.FC<CharacterListProps> = ({
                           className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#D2F5E5]/95 hover:bg-[#B8EED6] text-[#1D523E] border border-white/80 text-[9.5px] sm:text-[10.5px] font-display font-bold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shadow-[0_1px_3px_rgba(46,125,95,0.13)]"
                         >
                           <BookOpen className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
-                          <span>Đọc cốt truyện</span>
+                          <span>{titles.charCardStoryBtn}</span>
                         </button>
                       ) : (
                         <span className="min-h-[26px] sm:min-h-[30px] px-2 py-1 rounded-xl bg-[#FFFDF9]/85 text-[#587091] border border-white/70 text-[9.5px] sm:text-[10.5px] font-display font-semibold flex items-center justify-center text-center whitespace-nowrap">
-                          Chưa gắn cốt truyện
+                          {titles.charCardStoryMissing}
                         </span>
                       )}
                     </div>
@@ -558,8 +611,8 @@ export const CharacterList: React.FC<CharacterListProps> = ({
                         </button>
                       )}
                       <span className="font-display font-bold text-[9.5px] sm:text-[10.5px] text-[#1D4E89] group-hover:translate-x-0.5 transition-transform whitespace-nowrap">
-                        <span className="hidden sm:inline">Xem thêm</span>
-                        <span className="sm:hidden">Xem</span> →
+                        <span className="hidden sm:inline">{titles.charCardViewMoreDesktop}</span>
+                        <span className="sm:hidden">{titles.charCardViewMoreMobile}</span> →
                       </span>
                     </div>
                   </div>

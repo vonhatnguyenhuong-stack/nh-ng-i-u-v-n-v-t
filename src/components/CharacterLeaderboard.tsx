@@ -1,13 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { Crown, Heart } from 'lucide-react';
-import { Character } from '../types';
+import { Character, SiteTitles } from '../types';
+import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
 import { splitMostLovedRows } from '../utils/logic';
+import { EditableTitle } from './EditableTitle';
 
 interface CharacterLeaderboardProps {
   characters: Character[];
   likedCharacterIds?: string[];
   onLikeCharacter: (charId: string) => void;
   onSelectCharacter: (char: Character) => void;
+  titles?: SiteTitles;
+  isEditMode?: boolean;
+  onUpdateTitle?: <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => void;
 }
 
 const WIIIISH_NAME_HALO: React.CSSProperties = {
@@ -271,7 +276,11 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
   likedCharacterIds = [],
   onLikeCharacter,
   onSelectCharacter,
+  titles = DEFAULT_SITE_TITLES,
+  isEditMode = false,
+  onUpdateTitle,
 }) => {
+  const canEdit = Boolean(isEditMode && onUpdateTitle);
   const [poppingId, setPoppingId] = useState<string | null>(null);
 
   const { topRow, bottomRow, extra } = useMemo(
@@ -430,16 +439,38 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
 
       {characters.length === 0 ? (
         <div className="relative z-10 flex flex-col items-center text-center gap-2 w-full">
-          <h2 className="m-0 flex items-center justify-center w-full">
-            <span className="sr-only">Most Loved</span>
-            <MostLovedStickerBadge />
+          <h2 className="m-0 flex items-center justify-center gap-1.5 w-full">
+            {titles.mostLovedTitle === DEFAULT_SITE_TITLES.mostLovedTitle ? (
+              <>
+                <span className="sr-only">{titles.mostLovedTitle}</span>
+                <MostLovedStickerBadge />
+              </>
+            ) : (
+              <span
+                className="font-display font-extrabold text-2xl sm:text-4xl text-[#244978] tracking-wide px-4 py-1"
+                style={WIIIISH_NAME_HALO}
+              >
+                {titles.mostLovedTitle}
+              </span>
+            )}
+            <EditableTitle
+              iconOnly
+              value={titles.mostLovedTitle}
+              onSave={(val) => onUpdateTitle?.('mostLovedTitle', val)}
+              isEditable={canEdit}
+              editLabel="tiêu đề Most Loved"
+            />
           </h2>
-          <p
+          <EditableTitle
+            as="p"
+            multiline
+            value={titles.mostLovedEmptyText}
+            onSave={(val) => onUpdateTitle?.('mostLovedEmptyText', val)}
+            isEditable={canEdit}
+            editLabel="chữ trống Most Loved"
             className="text-[11px] sm:text-xs font-wiiiish text-[#255799]"
-            style={WIIIISH_NAME_HALO}
-          >
-            Chưa có nhân vật nào trong hồ cá. Thêm nhân vật để mở mục Most Loved nhé!
-          </p>
+            renderDisplay={(val) => <span style={WIIIISH_NAME_HALO}>{val}</span>}
+          />
         </div>
       ) : (
         <div className="relative z-10 w-full flex flex-col gap-1 sm:gap-2.5">
@@ -455,9 +486,27 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
 
           {/* CENTER FLUID-SCALING "Most Loved" STICKER */}
           <header className="text-center my-0 sm:my-0.5 relative flex flex-col items-center w-full">
-            <h2 className="m-0 flex items-center justify-center w-full">
-              <span className="sr-only">Most Loved</span>
-              <MostLovedStickerBadge />
+            <h2 className="m-0 flex items-center justify-center gap-1.5 w-full">
+              {titles.mostLovedTitle === DEFAULT_SITE_TITLES.mostLovedTitle ? (
+                <>
+                  <span className="sr-only">{titles.mostLovedTitle}</span>
+                  <MostLovedStickerBadge />
+                </>
+              ) : (
+                <span
+                  className="font-display font-extrabold text-2xl sm:text-4xl text-[#244978] tracking-wide px-4 py-1"
+                  style={WIIIISH_NAME_HALO}
+                >
+                  {titles.mostLovedTitle}
+                </span>
+              )}
+              <EditableTitle
+                iconOnly
+                value={titles.mostLovedTitle}
+                onSave={(val) => onUpdateTitle?.('mostLovedTitle', val)}
+                isEditable={canEdit}
+                editLabel="tiêu đề Most Loved"
+              />
             </h2>
           </header>
 
@@ -475,18 +524,26 @@ export const CharacterLeaderboard: React.FC<CharacterLeaderboardProps> = ({
           {extra.length > 0 && (
             <div className="w-full mt-1 pt-1.5 border-t border-dashed border-[#FFFFFF]/80">
               <div className="flex items-center justify-between gap-2 px-1 mb-1">
-                <span
+                <EditableTitle
+                  value={titles.mostLovedExtraHeadingTemplate}
+                  onSave={(val) => onUpdateTitle?.('mostLovedExtraHeadingTemplate', val)}
+                  isEditable={canEdit}
+                  editLabel="tiêu đề danh sách hạng 8+"
                   className="text-[9.5px] sm:text-[10.5px] font-display font-extrabold text-[#1F477A]"
-                  style={RANK_HALO_STYLE}
-                >
-                  Các nhân vật tiếp theo ({extra.length})
-                </span>
-                <span
+                  renderDisplay={(tmpl) => (
+                    <span style={RANK_HALO_STYLE}>
+                      {formatCountText(tmpl, extra.length)}
+                    </span>
+                  )}
+                />
+                <EditableTitle
+                  value={titles.mostLovedScrollHint}
+                  onSave={(val) => onUpdateTitle?.('mostLovedScrollHint', val)}
+                  isEditable={canEdit}
+                  editLabel="gợi ý cuộn xem thêm"
                   className="text-[9.5px] sm:text-[10.5px] font-wiiiish text-[#255799]"
-                  style={WIIIISH_NAME_HALO}
-                >
-                  Cuộn để xem thêm ↓
-                </span>
+                  renderDisplay={(val) => <span style={WIIIISH_NAME_HALO}>{val}</span>}
+                />
               </div>
               <div
                 data-testid="leaderboard-rest-list"

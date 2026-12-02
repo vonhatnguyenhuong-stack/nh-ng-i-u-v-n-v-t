@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { Megaphone, X, Clock, Trash2, BookmarkCheck, Sparkles } from 'lucide-react';
-import { AnnouncementItem } from '../types';
+import { AnnouncementItem, SiteTitles } from '../types';
+import { DEFAULT_SITE_TITLES, formatCountText } from '../utils/titles';
+import { EditableTitle } from './EditableTitle';
 
 interface AnnouncementHistoryModalProps {
   isOpen: boolean;
@@ -10,6 +12,9 @@ interface AnnouncementHistoryModalProps {
   isAdminLoggedIn: boolean;
   onSaveAnnouncementToHistory: (content: string) => void;
   onDeleteSavedAnnouncement: (id: string) => void;
+  titles?: SiteTitles;
+  isEditMode?: boolean;
+  onUpdateTitle?: <K extends keyof SiteTitles>(key: K, value: SiteTitles[K]) => void;
 }
 
 export const AnnouncementHistoryModal: React.FC<AnnouncementHistoryModalProps> = ({
@@ -20,7 +25,11 @@ export const AnnouncementHistoryModal: React.FC<AnnouncementHistoryModalProps> =
   isAdminLoggedIn,
   onSaveAnnouncementToHistory,
   onDeleteSavedAnnouncement,
+  titles = DEFAULT_SITE_TITLES,
+  isEditMode = false,
+  onUpdateTitle,
 }) => {
+  const canEdit = Boolean(isEditMode && onUpdateTitle);
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -58,15 +67,27 @@ export const AnnouncementHistoryModal: React.FC<AnnouncementHistoryModalProps> =
               <Megaphone className="w-4 h-4 text-[#367ADF]" />
             </span>
             <div className="min-w-0">
-              <h2
-                id="announcement-history-title"
+              <EditableTitle
+                as="h2"
+                value={titles.annHistoryModalTitleTemplate}
+                onSave={(val) => onUpdateTitle?.('annHistoryModalTitleTemplate', val)}
+                isEditable={canEdit}
+                editLabel="tiêu đề cửa sổ thông báo cũ"
                 className="font-display font-extrabold text-sm sm:text-base tracking-wide text-[#5C3A2E] truncate"
-              >
-                THÔNG BÁO CŨ ĐÃ LƯU ({savedAnnouncements.length})
-              </h2>
-              <p className="text-[11px] font-handwriting text-[#7A4B3A] truncate">
-                Chỉ hiển thị các thông báo đã được Admin đồng ý lưu
-              </p>
+                renderDisplay={(tmpl) => (
+                  <span id="announcement-history-title">
+                    {formatCountText(tmpl, savedAnnouncements.length)}
+                  </span>
+                )}
+              />
+              <EditableTitle
+                as="p"
+                value={titles.annHistoryModalSubtitle}
+                onSave={(val) => onUpdateTitle?.('annHistoryModalSubtitle', val)}
+                isEditable={canEdit}
+                editLabel="phụ đề cửa sổ thông báo cũ"
+                className="text-[11px] font-handwriting text-[#7A4B3A] truncate"
+              />
             </div>
           </div>
 
@@ -110,14 +131,33 @@ export const AnnouncementHistoryModal: React.FC<AnnouncementHistoryModalProps> =
               className="text-center py-9 px-5 rounded-[24px] bg-[#FFFDF9]/95 lineless-card space-y-2"
             >
               <Sparkles className="w-7 h-7 mx-auto text-[#8ECAE6]" />
-              <p className="font-display text-sm sm:text-base font-bold text-[#5C3A2E]">
-                Chưa có thông báo cũ nào được lưu.
-              </p>
-              <p className="text-xs font-handwriting text-[#7A4B3A] max-w-sm mx-auto leading-relaxed">
-                {isAdminLoggedIn
-                  ? 'Khi sửa thông báo hoặc bấm "Đồng ý lưu" ở trên, thông báo sẽ xuất hiện tại đây cho mọi người đọc lại.'
-                  : 'Chỉ những thông báo được Admin đồng ý lưu lại mới xuất hiện trong mục này nhé!'}
-              </p>
+              <div className="flex justify-center">
+                <EditableTitle
+                  as="p"
+                  value={titles.annHistoryEmptyTitle}
+                  onSave={(val) => onUpdateTitle?.('annHistoryEmptyTitle', val)}
+                  isEditable={canEdit}
+                  editLabel="chữ khi chưa có thông báo cũ"
+                  className="font-display text-sm sm:text-base font-bold text-[#5C3A2E]"
+                />
+              </div>
+              <div className="flex justify-center">
+                {isAdminLoggedIn && !canEdit ? (
+                  <p className="text-xs font-handwriting text-[#7A4B3A] max-w-sm mx-auto leading-relaxed">
+                    Khi sửa thông báo hoặc bấm &quot;Đồng ý lưu&quot; ở trên, thông báo sẽ xuất hiện tại đây cho mọi người đọc lại.
+                  </p>
+                ) : (
+                  <EditableTitle
+                    as="p"
+                    multiline
+                    value={titles.annHistoryEmptyGuestSubtitle}
+                    onSave={(val) => onUpdateTitle?.('annHistoryEmptyGuestSubtitle', val)}
+                    isEditable={canEdit}
+                    editLabel="mô tả khách khi chưa có thông báo cũ"
+                    className="text-xs font-handwriting text-[#7A4B3A] max-w-sm mx-auto leading-relaxed"
+                  />
+                )}
+              </div>
             </div>
           ) : (
             <div data-testid="announcement-history-list" className="space-y-2.5">
@@ -144,9 +184,13 @@ export const AnnouncementHistoryModal: React.FC<AnnouncementHistoryModalProps> =
                           </span>
                         </span>
                         {isLive && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#FFF6CC] text-[#7A4B3A] text-[10px] font-display font-bold">
-                            Đang ghim trên thanh
-                          </span>
+                          <EditableTitle
+                            value={titles.annHistoryLiveBadge}
+                            onSave={(val) => onUpdateTitle?.('annHistoryLiveBadge', val)}
+                            isEditable={canEdit}
+                            editLabel="nhãn Đang ghim trên thanh"
+                            className="px-2 py-0.5 rounded-full bg-[#FFF6CC] text-[#7A4B3A] text-[10px] font-display font-bold"
+                          />
                         )}
                       </div>
 
